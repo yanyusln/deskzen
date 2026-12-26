@@ -12,6 +12,9 @@
 /src-tauri/binaries/*.exe
 *.pdb
 
+# Local design drafts and visual assets (not published)
+/UI/
+
 # Local runtime state, logs and assistant project data
 *.log
 /logs/

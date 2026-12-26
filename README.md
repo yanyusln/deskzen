@@ -54,7 +54,6 @@ crates/dz-shell/      Win32 与 Shell 封装：枚举、图标、原生菜单、
 crates/deskzen-watchdog/  原生图标异常退出恢复守护
 crates/dz-tool/       Shell 诊断命令行工具
 doc/                  技术方案与打包说明
-UI/                   设计稿与视觉资源
 docs/screenshots/     演示模式生成的 README 截图
 ```
 
