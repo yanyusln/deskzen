@@ -109,6 +109,6 @@ DESKZEN_DEMO=1 ./target/debug/deskzen.exe
 ## 仓库
 
 - GitHub：https://github.com/yanyusln/deskzen
-- Gitee：https://gitee.com/15173860965/deskzen
+- Gitee：https://gitee.com/years_of_misty_rain/deskzen
 
 技术方案详见 [doc/deskzen-technical-design.md](doc/deskzen-technical-design.md)。
