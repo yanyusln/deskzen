@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>DeskZen · 顶部布罩预览</title>
+<style>
+  :root { --paper: #fff8eb; --gold: #e7c98f; --ease-spring: cubic-bezier(0.22, 1, 0.36, 1); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #241a20; color: var(--paper);
+    font-family: 'Manrope', 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif; overflow: hidden; }
+  .wall { position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse 70% 40% at 50% 0%, rgba(120,90,100,.35), transparent 70%),
+      radial-gradient(ellipse 60% 50% at 18% 100%, rgba(150,40,70,.30), transparent 70%),
+      radial-gradient(ellipse 60% 50% at 88% 100%, rgba(120,30,65,.28), transparent 70%),
+      linear-gradient(160deg, #2c2028, #191217 70%); }
+  .stage { position: relative; width: 100%; height: 100%; }
+  .dock-hit { position: relative; width: 100%; height: 100%; }
+  .capsule-cloth { position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+    width: 372px; height: 72px; z-index: 1; overflow: visible;
+    filter: drop-shadow(0 8px 22px rgba(0,0,0,.34)); pointer-events: none; }
+  .cloth-body { fill: rgba(10,16,15,.86); }
+  .cloth-sheen { fill: none; stroke: url(#clothEdge); stroke-width: 1.4; }
+  .peek-ring { position: absolute; left: 50%; top: 3px; z-index: 2; width: 32px; height: 32px;
+    transform: translateX(-50%); pointer-events: none; }
+  .peek-ring svg { width: 100%; height: 100%; overflow: visible; }
+  .ring-track { fill: none; stroke: rgba(255,248,235,.42); stroke-width: 1.3; }
+  .ring-aura { fill: none; stroke-width: 2; stroke-linecap: round; transform-origin: 16px 16px;
+    animation: ringBreathe 3.6s ease-in-out infinite; }
+  @keyframes ringBreathe {
+    0%   { stroke:#e7c98f; opacity:.55; filter:drop-shadow(0 0 2px rgba(231,201,143,.45)); transform:scale(.985); }
+    28%  { stroke:#f3d9a8; opacity:1;   filter:drop-shadow(0 0 7px rgba(243,217,168,.85)); transform:scale(1.02); }
+    55%  { stroke:#6fd4c0; opacity:.72; filter:drop-shadow(0 0 5px rgba(111,212,192,.7));  transform:scale(1); }
+    78%  { stroke:#b9e7dc; opacity:.95; filter:drop-shadow(0 0 6px rgba(185,231,220,.8)); transform:scale(1.015); }
+    100% { stroke:#e7c98f; opacity:.55; filter:drop-shadow(0 0 2px rgba(231,201,143,.45)); transform:scale(.985); } }
+  .ring-face { fill: rgba(255,248,235,.78); stroke: rgba(255,248,235,.78); stroke-width: 1.35;
+    stroke-linecap: round; animation: faceBreathe 3.6s ease-in-out infinite; }
+  .ring-face path { fill: none; }
+  @keyframes faceBreathe { 0%,100% { opacity:.62; } 28% { opacity:1; fill:#fff8eb; stroke:#fff8eb; }
+    55% { opacity:.78; fill:#d8f2ea; stroke:#d8f2ea; } 78% { opacity:.95; fill:#fff8eb; stroke:#fff8eb; } }
+  .ring-flow { fill: none; stroke: url(#flowGrad); stroke-width: 2; stroke-linecap: round;
+    stroke-dasharray: 22 47.1; opacity: .9; filter: drop-shadow(0 0 4px rgba(231,201,143,.85));
+    transform-origin: 16px 16px; animation: ringFlow 2.4s linear infinite, ringFlowBreathe 3.6s ease-in-out infinite; }
+  @keyframes ringFlow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -69.1; } }
+  @keyframes ringFlowBreathe { 0%,100% { opacity:.72; } 28% { opacity:1; } 55% { opacity:.8; } 78% { opacity:.95; } }
+  .top-dock { position: absolute; left: 50%; top: 0; z-index: 2; display: flex;
+    align-items: center; gap: 4px; height: 52px; padding: 0 8px; white-space: nowrap;
+    opacity: 0; transform: translateX(-50%) translateY(-16px) scale(.96); filter: blur(3px); }
+  .dock-btn { width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid;
+    place-items: center; color: rgba(255,248,235,.9); }
+  .launcher-art { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px;
+    background: linear-gradient(145deg,#3bc0aa,#157c6b); color: #fff8eb;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.26), 0 3px 8px rgba(0,0,0,.25); }
+  .launcher-art svg { width: 18px; height: 18px; }
+  .dock-sep { width: 1px; height: 22px; margin: 0 3px; flex: none;
+    background: linear-gradient(180deg,transparent,rgba(255,244,225,.22),transparent); }
+  .dock-apps { display: flex; align-items: flex-end; gap: 3px; height: 44px; }
+  .dock-app { width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid; place-items: center; }
+  .tile { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+    font-size: 15px; font-weight: 700; color: #fff; box-shadow: 0 3px 6px rgba(0,0,0,.32); }
+  .gear-svg { width: 23px; height: 23px; color: rgba(255,244,225,.82); }
+  .card { position: fixed; left: 28px; bottom: 28px; width: 300px; padding: 18px 20px;
+    border-radius: 16px; background: rgba(10,17,15,.82); border: 1px solid rgba(255,244,225,.16);
+    backdrop-filter: blur(12px); }
+  .card h1 { margin: 0 0 4px; font-size: 15px; letter-spacing: .04em; }
+  .card p { margin: 0 0 14px; font-size: 11px; line-height: 1.7; color: rgba(255,248,235,.56); }
+  .toggle { width: 100%; height: 36px; border-radius: 10px; border: 1px solid rgba(231,201,143,.5);
+    background: rgba(231,201,143,.12); color: var(--gold); font-size: 12px; cursor: pointer; }
+  .toggle:hover { background: rgba(231,201,143,.2); }
+  .hint { position: fixed; right: 28px; bottom: 30px; font-size: 11px; color: rgba(255,248,235,.4); }
+</style>
+</head>
+<body>
+<div class="wall"></div>
+<div class="stage" id="stage">
+  <div class="dock-hit" id="hit">
+    <svg class="capsule-cloth" viewBox="0 0 372 72" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="clothEdge" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#fff8eb" stop-opacity="0" />
+          <stop offset="18%" stop-color="#fff8eb" stop-opacity="0.32" />
+          <stop offset="50%" stop-color="#fff8eb" stop-opacity="0.85" />
+          <stop offset="82%" stop-color="#fff8eb" stop-opacity="0.32" />
+          <stop offset="100%" stop-color="#fff8eb" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="flowGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#fff8eb" stop-opacity="0" />
+          <stop offset="55%" stop-color="#e7c98f" stop-opacity="0.15" />
+          <stop offset="100%" stop-color="#fff8eb" stop-opacity="1" />
+        </linearGradient>
+      </defs>
+      <path class="cloth-body" id="body" d="" />
+      <path class="cloth-sheen" id="sheen" d="" />
+    </svg>
+    <div class="peek-ring" id="ring">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <circle class="ring-track" cx="16" cy="16" r="11" />
+        <circle class="ring-aura" cx="16" cy="16" r="11" />
+        <circle class="ring-flow" cx="16" cy="16" r="11" />
+        <g class="ring-face">
+          <circle cx="12.4" cy="13.6" r="1" /><circle cx="19.6" cy="13.6" r="1" />
+          <path d="M12.2 19.2 C13.8 21 18.2 21 19.8 19.2" />
+        </g>
+      </svg>
+    </div>
+    <header class="top-dock" id="bar">
+      <div class="dock-btn"><span class="launcher-art"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="4" y="4" width="6.2" height="6.2" rx="2"/><rect x="13.8" y="4" width="6.2" height="6.2" rx="2"/><rect x="4" y="13.8" width="6.2" height="6.2" rx="2"/><rect x="13.8" y="13.8" width="6.2" height="6.2" rx="2"/></svg></span></div>
+      <span class="dock-sep"></span>
+      <div class="dock-apps">
+        <div class="dock-app"><div class="tile" style="background:#e9e9ea;color:#222">Z</div></div>
+        <div class="dock-app"><div class="tile" style="background:#e8413a">🐱</div></div>
+        <div class="dock-app"><div class="tile" style="background:#e9a13b">✳</div></div>
+        <div class="dock-app"><div class="tile" style="background:#a06ae0">😺</div></div>
+        <div class="dock-app"><div class="tile" style="background:#e9e9ea;color:#222">🐋</div></div>
+      </div>
+      <span class="dock-sep"></span>
+      <div class="dock-btn"><svg class="gear-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M10.2 2.8h3.6l.4 2.2 1.8.8 1.9-1.3 2.5 2.5-1.3 1.9.8 1.8 2.2.4v3.6l-2.2.4-.8 1.8 1.3 1.9-2.5 2.5-1.9-1.3-1.8.8-.4 2.2h-3.6l-.4-2.2-1.8-.8-1.9 1.3-2.5-2.5 1.3-1.9-.8-1.8-2.2-.4v-3.6l2.2-.4.8-1.8-1.3-1.9 2.5-2.5 1.9 1.3 1.8-.8z"/><circle cx="12" cy="12" r="3.1"/></svg></div>
+    </header>
+  </div>
+</div>
+<div class="card">
+  <h1>顶部布罩 · 弹出形态预览</h1>
+  <p>静止：紧贴顶边的空心圆 + 光流绕圈，布罩中间向下鼓出。<br />展开：同一个 SVG 路径形变为圆角矩形，把任务栏整个包裹进去。</p>
+  <button class="toggle" id="btn">切换展开 / 收回</button>
+</div>
+<div class="hint">鼠标悬停到顶部中央也可触发</div>
+<script>
+  const REST = [
+    [0,1,0,0,2,0],[124,0,248,0,370,0],[372,0,372,1,372,2],
+    [310,5,232,42,186,42],[140,42,62,5,0,2],
+  ];
+  const EXP = [
+    [0,20,8,12,18,12],[130,12,254,12,354,12],[364,12,372,20,372,30],
+    [372,49,364,64,186,64],[8,64,0,49,0,30],
+  ];
+  const REST_START = [0,2], EXP_START = [0,30];
+  const body = document.getElementById('body'), sheen = document.getElementById('sheen');
+  const ring = document.getElementById('ring'), bar = document.getElementById('bar');
+  const hit = document.getElementById('hit');
+  let t = 0, target = 0, frame = 0;
+  const lerp = (a,b,t) => a + (b-a)*t;
+  const ease = x => x === 1 ? 1 : 1 - Math.pow(2, -10*x);
+  function draw(v) {
+    const start = [lerp(REST_START[0],EXP_START[0],v), lerp(REST_START[1],EXP_START[1],v)];
+    const segs = REST.map((s,i) => s.map((n,j) => lerp(n, EXP[i][j], v)));
+    body.setAttribute('d', `M${start[0]},${start[1]} ` + segs.map(s => `C${s.join(' ')}`).join(' ') + ' Z');
+    sheen.setAttribute('d', `M${segs[2][4]},${segs[2][5]} C${segs[3].join(' ')} C${segs[4].join(' ')}`);
+    body.style.opacity = 0.5 + 0.5*v;
+    sheen.style.opacity = 1 - 0.7*v;
+    ring.style.opacity = 1 - v;
+    ring.style.transform = `translateX(-50%) scale(${1-0.28*v})`;
+    ring.style.filter = v > .01 ? `blur(${3*v}px)` : '';
+    bar.style.opacity = Math.max(0, (v-0.25)/0.75);
+    bar.style.transform = `translateX(-50%) translateY(${-16*(1-v)}px) scale(${0.96+0.04*v})`;
+    bar.style.filter = v > .98 ? 'none' : `blur(${3*(1-v)}px)`;
+  }
+  function animate(to) {
+    cancelAnimationFrame(frame);
+    target = to;
+    const from = t, began = performance.now();
+    const step = now => {
+      const raw = Math.min(1, (now-began)/460);
+      t = from + (to-from)*ease(raw);
+      draw(t);
+      if (raw < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+  }
+  draw(0);
+  document.getElementById('btn').addEventListener('click', () => animate(target ? 0 : 1));
+  hit.addEventListener('pointerenter', () => animate(1));
+  hit.addEventListener('pointerleave', () => animate(0));
+</script>
+</body>
+</html>

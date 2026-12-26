@@ -1,0 +1,12 @@
+[package]
+name = "dz-shell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "DeskZen's Win32 and Windows Shell interop: desktop layer, desktop items, icons."
+
+[dependencies]
+windows = { workspace = true }
+windows-core = { workspace = true }
+serde = { workspace = true }
+png = { workspace = true }

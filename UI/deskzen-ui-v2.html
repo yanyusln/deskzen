@@ -1,0 +1,1672 @@
+<!DOCTYPE html>
+<!--
+  DeskZen · 桌面图标管理 — 模拟桌面（重做版 v2）
+  HTML 是本设计稿的唯一事实源；绑定文档 deskzen-ui-v2.md 由脚本从本文件 #design-spec 自动生成。
+  禁止直接编辑 Markdown。修改本文件后请运行：
+      node tools/design-doc.mjs sync     重新生成 deskzen-ui-v2.md
+      node tools/design-doc.mjs check    校验 HTML 与 Markdown 是否一致
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DeskZen · 桌面图标管理 — 模拟桌面</title>
+<meta name="description" content="DeskZen 桌面图标管理软件第一版重做设计稿：一幅可交互的模拟桌面。">
+<meta name="design-source" content="deskzen-ui-v2.html">
+<meta name="design-doc" content="deskzen-ui-v2.md">
+<link rel="preconnect" href="https://miaoda.feishu.cn" crossorigin>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Manrope:wght@200;300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;600&family=Noto+Serif+SC:wght@500;600&display=swap">
+<style>
+/* ============================================================
+   1. 基础令牌与重置
+   ============================================================ */
+:root {
+  --icon-left: clamp(18px, 2vw, 34px);
+  --icon-top: clamp(88px, 12vh, 112px);
+  --cell-w: clamp(82px, 6vw, 96px);
+  --cell-h: clamp(68px, calc((100vh - 210px) / 8), 102px);
+  --tile-size: clamp(40px, 5.1vh, 56px);
+  --paper: #FFF8EB;
+  --paper-dim: rgba(255, 248, 235, .68);
+  --gold: #E7C98F;
+  --gold-soft: rgba(231, 201, 143, .16);
+  --teal: #1F8A7A;
+  --crimson: #B7352F;
+  --select: #78BEFF;
+  --glass-dark: rgba(10, 17, 15, .56);
+  --glass-dark-strong: rgba(9, 16, 14, .76);
+  --glass-line: rgba(255, 244, 225, .16);
+  --ease-out: cubic-bezier(.2, .85, .25, 1);
+  --ease-spring: cubic-bezier(.22, 1, .36, 1);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #0A1411; }
+body {
+  color: var(--paper);
+  font-family: "Manrope", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+button, input { font: inherit; color: inherit; }
+button { border: 0; padding: 0; background: none; cursor: pointer; }
+button:focus-visible, .desk-icon:focus-visible { outline: 2px solid rgba(255, 238, 205, .9); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.ui-ico { width: 1em; height: 1em; display: inline-block; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ============================================================
+   2. 场景、壁纸、氛围层
+   ============================================================ */
+.scene { position: fixed; inset: 0; isolation: isolate; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.wallpaper {
+  position: absolute; inset: 0; z-index: 0;
+  background-color: #0D1A16;
+  background-image: url("https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Ap0vbxxFaotUGSxKUWBcpilAnJg");
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  transform: scale(1.012);
+}
+.vignette {
+  position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(5, 13, 11, .58) 0%, rgba(5, 13, 11, .34) 17%, rgba(5, 13, 11, .08) 34%, rgba(5, 13, 11, 0) 46%),
+    linear-gradient(180deg, rgba(5, 11, 10, .34) 0%, rgba(5, 11, 10, 0) 16%, rgba(5, 11, 10, 0) 82%, rgba(5, 10, 9, .28) 100%);
+}
+.ambient { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; transition: opacity .35s ease; }
+.scene.ambience-off .ambient { opacity: 0; }
+.petal {
+  position: absolute; left: var(--x); top: var(--y);
+  width: var(--s); height: calc(var(--s) * .72);
+  border-radius: 66% 34% 62% 38% / 58% 44% 56% 42%;
+  background: radial-gradient(circle at 32% 30%, rgba(255, 196, 180, .92), rgba(226, 78, 88, .68) 55%, rgba(138, 22, 38, .22) 100%);
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .28));
+  opacity: .78;
+  animation: petalDrift var(--d, 14s) ease-in-out var(--delay, 0s) infinite alternate;
+  will-change: transform;
+}
+@keyframes petalDrift {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(calc(var(--dx) * .55), calc(var(--dy) * .42), 0) rotate(calc(var(--rot) * .5)); }
+  100% { transform: translate3d(var(--dx), var(--dy), 0) rotate(var(--rot)); }
+}
+.mote {
+  position: absolute; left: var(--x); top: var(--y);
+  width: var(--s); height: var(--s); border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 235, 186, .98) 0%, rgba(255, 204, 126, .42) 42%, rgba(255, 190, 100, 0) 72%);
+  filter: blur(.4px);
+  animation: moteFloat 6s ease-in-out var(--delay, 0s) infinite alternate;
+  will-change: transform, opacity;
+}
+@keyframes moteFloat {
+  0% { opacity: .14; transform: translate3d(0, 0, 0) scale(.78); }
+  100% { opacity: .82; transform: translate3d(6px, -15px, 0) scale(1.16); }
+}
+
+/* ============================================================
+   3. 左上时钟
+   ============================================================ */
+.clock {
+  position: absolute; left: clamp(20px, 2.3vw, 38px); top: 18px; z-index: 4;
+  pointer-events: none; color: var(--paper);
+  text-shadow: 0 2px 22px rgba(0, 0, 0, .48);
+}
+.clock-day {
+  font-family: "Manrope", "Noto Sans SC", sans-serif; font-weight: 200;
+  font-size: clamp(36px, 4.4vw, 64px); line-height: .9; letter-spacing: .085em;
+  color: rgba(255, 248, 235, .95); white-space: nowrap;
+}
+.clock-row {
+  display: flex; align-items: center; gap: 11px; margin-top: 9px;
+  font-family: "Manrope", sans-serif; font-weight: 500;
+  font-size: clamp(12px, 1.06vw, 15px); line-height: 1; letter-spacing: .14em;
+  color: rgba(255, 244, 224, .82); white-space: nowrap;
+}
+.clock-rule { width: 24px; height: 1px; background: rgba(255, 240, 215, .46); }
+
+/* ============================================================
+   4. 顶部图标栏、分类下拉面板与设置浮层
+   ============================================================ */
+.dock-cluster { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 45; }
+.top-dock {
+  position: relative; display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 8px;
+  border-radius: 18px; white-space: nowrap;
+  background: rgba(8, 14, 13, .58); border: 1px solid rgba(255, 244, 225, .18);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .36), inset 0 1px 0 rgba(255, 255, 255, .1);
+  -webkit-backdrop-filter: blur(26px) saturate(150%); backdrop-filter: blur(26px) saturate(150%);
+}
+.top-dock::before {
+  content: ""; position: absolute; top: -1px; left: 24px; right: 24px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(231, 201, 143, .55), transparent); pointer-events: none;
+}
+.dock-btn { position: relative; width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid; place-items: center; color: rgba(255, 248, 235, .9); transition: background .18s, transform .18s, box-shadow .18s, color .18s; }
+.dock-btn:hover { background: rgba(255, 244, 225, .1); }
+.dock-btn:active { transform: scale(.92); }
+.dock-btn.is-open { background: rgba(231, 201, 143, .16); box-shadow: inset 0 0 0 1px rgba(231, 201, 143, .42); color: #F6E1B8; }
+.dock-launcher .launcher-art {
+  width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px;
+  background: linear-gradient(145deg, #3BC0AA, #157C6B); color: #FFF8EB;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .26), 0 3px 8px rgba(0, 0, 0, .25);
+  transition: transform .28s var(--ease-spring), background .25s, color .25s;
+}
+.dock-launcher .launcher-art svg { width: 18px; height: 18px; }
+.dock-launcher:hover .launcher-art { transform: translateY(-1px) scale(1.05); }
+.dock-launcher.is-open .launcher-art { transform: rotate(90deg) scale(1.04); background: linear-gradient(145deg, #F0D6A4, #C99A58); color: #2A1B0D; }
+.dock-sep { width: 1px; height: 22px; margin: 0 3px; flex: none; background: linear-gradient(180deg, transparent, rgba(255, 244, 225, .22), transparent); }
+.dock-apps { display: flex; align-items: center; gap: 3px; }
+.dock-app { position: relative; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; transition: background .18s, transform .18s; }
+.dock-app:hover { background: rgba(255, 244, 225, .1); transform: translateY(-2px); }
+.dock-app:active { transform: scale(.9); }
+.dock-app .mini-art { width: 30px; height: 30px; display: block; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .32)); transition: transform .2s var(--ease-out); }
+.dock-app:hover .mini-art { transform: scale(1.08); }
+.dock-app .mini-art svg { width: 100%; height: 100%; display: block; }
+.dock-app::after {
+  content: ""; position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px; border-radius: 50%;
+  background: rgba(255, 240, 210, .6); transform: translateX(-50%);
+  transition: width .2s, border-radius .2s, background .2s;
+}
+.dock-app:hover::after { width: 12px; border-radius: 2px; background: var(--gold); }
+.dock-app.is-launching .mini-art { animation: dockBounce .4s var(--ease-spring); }
+@keyframes dockBounce { 0% { transform: translateY(0) scale(1); } 45% { transform: translateY(-6px) scale(1.1); } 100% { transform: translateY(0) scale(1); } }
+.dock-settings .gear-svg { width: 23px; height: 23px; color: rgba(255, 244, 225, .82); transition: transform .45s var(--ease-spring), color .18s; }
+.dock-settings:hover .gear-svg { transform: rotate(38deg); color: #F6E1B8; }
+.dock-settings.is-open .gear-svg { transform: rotate(90deg); color: #F6E1B8; }
+
+/* —— 左端下拉：全部图标自动分类 —— */
+.app-drawer {
+  position: absolute; top: 64px; left: 50%; width: min(760px, calc(100vw - 32px)); min-height: 440px; padding: 16px 18px 14px; border-radius: 22px;
+  background: rgba(10, 17, 15, .84); border: 1px solid rgba(255, 244, 225, .18); color: var(--paper);
+  box-shadow: 0 32px 90px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .09);
+  -webkit-backdrop-filter: blur(32px) saturate(155%); backdrop-filter: blur(32px) saturate(155%);
+  transform-origin: top center; animation: drawerIn .28s var(--ease-out) both;
+}
+@keyframes drawerIn { from { opacity: 0; transform: translate(-50%, -10px) scale(.97); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 4px 12px; }
+.drawer-title { display: flex; align-items: baseline; gap: 10px; }
+.drawer-all { font-family: "Noto Serif SC", "Noto Sans SC", serif; font-size: 21px; font-weight: 600; letter-spacing: .08em; color: #FFF8EB; }
+.drawer-count { font-size: 11px; color: rgba(255, 244, 226, .54); letter-spacing: .04em; }
+.drawer-view { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px; border: 1px solid rgba(255, 244, 225, .12); background: rgba(255, 244, 225, .045); font-size: 11.5px; color: rgba(255, 244, 226, .64); }
+.drawer-view .ui-ico { width: 12px; height: 12px; }
+.drawer-body {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 12px; padding: 2px 3px 6px;
+  max-height: min(486px, calc(100vh - 200px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent;
+  transition: opacity .22s, filter .22s;
+}
+.drawer-body::-webkit-scrollbar, .detail-scroll::-webkit-scrollbar { width: 6px; }
+.drawer-body::-webkit-scrollbar-thumb, .detail-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .18); border-radius: 6px; }
+.cat-card { display: flex; flex-direction: column; align-items: stretch; gap: 9px; padding: 0; border: 0; background: none; color: var(--paper); text-align: center; }
+.cat-preview {
+  display: grid; grid-template-columns: repeat(2, 1fr); place-items: center; gap: 10px; min-height: 116px; padding: 16px 18px; border-radius: 16px;
+  background: rgba(255, 246, 228, .055); border: 1px solid rgba(255, 244, 225, .13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+  transition: transform .22s var(--ease-out), background .2s, border-color .2s, box-shadow .2s;
+}
+.cat-preview.is-single { grid-template-columns: 1fr; }
+.cat-preview.is-triple { grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 16px 10px; }
+.cat-preview.is-triple .cat-mini { width: 36px; height: 36px; }
+.cat-card:hover .cat-preview, .cat-card:focus-visible .cat-preview {
+  transform: translateY(-3px); background: rgba(231, 201, 143, .1); border-color: rgba(231, 201, 143, .46);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+.cat-card:active .cat-preview { transform: translateY(-1px) scale(.985); }
+.cat-mini { width: 40px; height: 40px; display: grid; place-items: center; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .32)); }
+.cat-mini svg { width: 100%; height: 100%; display: block; }
+.cat-name { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; font-weight: 500; letter-spacing: .02em; color: rgba(255, 248, 235, .9); }
+.cat-name em { font-style: normal; font-size: 10px; line-height: 1.4; padding: 1px 6px; border-radius: 999px; background: rgba(231, 201, 143, .13); color: rgba(231, 201, 143, .86); }
+.drawer-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 4px 0; border-top: 1px solid rgba(255, 255, 255, .08); font-size: 10.5px; letter-spacing: .02em; color: rgba(255, 244, 226, .42); }
+.app-drawer.is-nested .drawer-body { opacity: .24; filter: blur(2px); pointer-events: none; }
+.drawer-detail {
+  position: absolute; inset: 56px 16px 42px; z-index: 4; display: flex; flex-direction: column; padding: 15px 18px 14px; border-radius: 18px; overflow: hidden;
+  background: linear-gradient(160deg, rgba(18, 30, 26, .98), rgba(8, 14, 13, .98));
+  border: 1px solid rgba(231, 201, 143, .34);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, .56), inset 0 1px 0 rgba(255, 255, 255, .1);
+  animation: detailIn .24s var(--ease-out) both;
+}
+@keyframes detailIn { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+.detail-head { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.detail-back { display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 10px 0 6px; border-radius: 999px; border: 1px solid rgba(255, 244, 225, .16); background: rgba(255, 244, 225, .06); color: rgba(255, 248, 235, .78); font-size: 11px; transition: background .16s, border-color .16s, color .16s; }
+.detail-back:hover { background: rgba(231, 201, 143, .14); border-color: rgba(231, 201, 143, .4); color: #FFF8EB; }
+.detail-back .ui-ico { width: 14px; height: 14px; }
+.detail-title { margin: 0; font-family: "Noto Serif SC", "Noto Sans SC", serif; font-size: 20px; font-weight: 600; letter-spacing: .08em; color: #FFF8EB; }
+.detail-meta { margin-left: auto; font-size: 11px; color: rgba(255, 244, 226, .48); white-space: nowrap; }
+.detail-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 2px 4px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent; }
+.detail-group + .detail-group { margin-top: 14px; padding-top: 12px; border-top: 1px dashed rgba(255, 244, 225, .13); }
+.detail-group-title { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; font-size: 10.5px; letter-spacing: .12em; color: rgba(231, 201, 143, .8); }
+.detail-group-title::after { content: ""; flex: 1; height: 1px; background: rgba(255, 244, 225, .08); }
+.detail-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; }
+.detail-item { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 6px 8px; border-radius: 13px; color: var(--paper); transition: background .16s, transform .18s; }
+.detail-item:hover { background: rgba(231, 201, 143, .1); transform: translateY(-2px); }
+.detail-item:active { transform: scale(.96); }
+.detail-art { width: 46px; height: 46px; display: grid; place-items: center; filter: drop-shadow(0 5px 8px rgba(0, 0, 0, .36)); }
+.detail-art svg { width: 100%; height: 100%; display: block; }
+.detail-label { font-size: 11.5px; line-height: 1.3; text-align: center; color: rgba(255, 248, 235, .9); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+
+/* —— 右端齿轮：桌面图标设置 —— */
+.settings-pop {
+  position: absolute; top: 64px; right: 0; width: 304px; padding: 14px; border-radius: 18px;
+  background: rgba(10, 17, 15, .92); border: 1px solid rgba(255, 244, 225, .18); color: var(--paper);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 255, 255, .09);
+  -webkit-backdrop-filter: blur(30px) saturate(155%); backdrop-filter: blur(30px) saturate(155%);
+  transform-origin: top right; animation: settingsIn .22s var(--ease-out) both;
+}
+@keyframes settingsIn { from { opacity: 0; transform: translateY(-8px) scale(.96); } to { opacity: 1; transform: none; } }
+.settings-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 2px 2px 10px; }
+.settings-eyebrow { display: block; margin-bottom: 4px; font-family: "Manrope", sans-serif; font-size: 9.5px; letter-spacing: .18em; color: rgba(231, 201, 143, .74); }
+.settings-head h3 { margin: 0; font-family: "Noto Serif SC", "Noto Sans SC", serif; font-size: 17px; font-weight: 600; letter-spacing: .06em; }
+.settings-close { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: rgba(255, 248, 235, .55); transition: background .16s, color .16s; }
+.settings-close:hover { background: rgba(255, 244, 225, .1); color: #FFF; }
+.settings-close .ui-ico { width: 14px; height: 14px; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 5px; border-top: 1px solid rgba(255, 255, 255, .07); }
+.settings-copy { display: flex; flex-direction: column; gap: 3px; text-align: left; }
+.settings-copy b { font-size: 12.5px; font-weight: 500; color: rgba(255, 248, 235, .92); }
+.settings-copy span { font-size: 10.5px; color: rgba(255, 244, 226, .46); }
+.switch { position: relative; flex: none; width: 38px; height: 22px; border-radius: 999px; background: rgba(255, 244, 225, .14); border: 1px solid rgba(255, 244, 225, .12); transition: background .22s, border-color .22s, box-shadow .22s; }
+.switch i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #FFF8EB; box-shadow: 0 2px 5px rgba(0, 0, 0, .35); transition: transform .24s var(--ease-spring), background .2s; }
+.switch.is-on { background: linear-gradient(135deg, rgba(231, 201, 143, .94), rgba(197, 150, 84, .94)); border-color: rgba(255, 228, 180, .42); box-shadow: 0 0 0 3px rgba(231, 201, 143, .1); }
+.switch.is-on i { transform: translateX(16px); background: #2A1B0D; }
+.settings-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .07); }
+.settings-action { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 34px; padding: 0 8px; border-radius: 10px; font-size: 11.5px; color: rgba(255, 248, 235, .86); background: rgba(255, 244, 225, .07); border: 1px solid rgba(255, 244, 225, .12); transition: background .16s, border-color .16s, transform .16s, color .16s; }
+.settings-action:hover { background: rgba(231, 201, 143, .14); border-color: rgba(231, 201, 143, .4); color: #FFF8EB; }
+.settings-action:active { transform: scale(.96); }
+.settings-action.is-primary { background: linear-gradient(135deg, rgba(236, 208, 152, .96), rgba(214, 168, 100, .96)); color: #2B1C0E; font-weight: 600; border-color: transparent; }
+.settings-action.is-primary:hover { color: #2B1C0E; filter: brightness(1.06); }
+.settings-action .ui-ico { width: 13px; height: 13px; }
+.settings-foot { margin-top: 10px; text-align: center; font-size: 10px; letter-spacing: .06em; color: rgba(255, 244, 226, .36); }
+
+/* ============================================================
+   5. 桌面、图标网格、选择与拖拽
+   ============================================================ */
+.grid-probe { position: absolute; left: var(--icon-left); top: var(--icon-top); width: var(--cell-w); height: var(--cell-h); visibility: hidden; pointer-events: none; z-index: -1; }
+.desktop { position: absolute; inset: 0; z-index: 5; }
+.icon-layer { position: absolute; inset: 0; pointer-events: none; transition: opacity .2s, filter .2s; }
+.desktop.refreshing .icon-layer { animation: deskRefresh .46s var(--ease-out) both; }
+@keyframes deskRefresh {
+  0% { opacity: 1; filter: brightness(1); }
+  36% { opacity: .38; filter: brightness(1.55) saturate(.8); }
+  100% { opacity: 1; filter: none; }
+}
+.desk-icon {
+  position: absolute; left: 0; top: 0; width: var(--cell-w); height: var(--cell-h);
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
+  padding: 4px 2px 3px; border-radius: 7px; border: 1px solid transparent;
+  pointer-events: auto; text-align: center; color: var(--paper); cursor: default; outline: none;
+  touch-action: none; will-change: transform;
+  transition: transform .3s var(--ease-out), background .16s, border-color .16s, box-shadow .16s, opacity .22s, filter .22s;
+}
+.desk-icon:hover { background: rgba(255, 248, 235, .1); border-color: rgba(255, 248, 235, .16); }
+.desk-icon.selected { background: rgba(120, 190, 255, .22); border-color: rgba(168, 216, 255, .74); box-shadow: 0 0 0 1px rgba(120, 190, 255, .18), inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.desk-icon.selected:hover { background: rgba(120, 190, 255, .28); }
+.desk-icon.dragging { z-index: 30; transition: none; opacity: .94; cursor: grabbing; }
+.desk-icon.dragging .icon-tile { transform: scale(1.1) rotate(-2deg); filter: drop-shadow(0 16px 20px rgba(0, 0, 0, .48)); }
+.icon-tile { width: var(--tile-size); height: var(--tile-size); flex: none; pointer-events: none; filter: drop-shadow(0 5px 9px rgba(0, 0, 0, .4)); transition: transform .22s var(--ease-out), filter .22s; }
+.icon-tile svg { width: 100%; height: 100%; display: block; }
+.desk-icon:hover .icon-tile { transform: translateY(-1px); filter: drop-shadow(0 8px 12px rgba(0, 0, 0, .44)); }
+.icon-label-wrap { width: 100%; padding: 0 3px; pointer-events: none; transition: opacity .18s ease, transform .18s ease; }
+.scene.labels-hidden .icon-label-wrap { opacity: 0; transform: translateY(-3px); }
+.scene.labels-hidden .desk-icon:hover .icon-label-wrap,
+.scene.labels-hidden .desk-icon.selected .icon-label-wrap,
+.scene.labels-hidden .desk-icon:focus-visible .icon-label-wrap,
+.scene.labels-hidden .desk-icon.renaming .icon-label-wrap { opacity: 1; transform: none; }
+.icon-label {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  max-width: 100%; font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif; font-size: 11px; line-height: 1.25; font-weight: 500; letter-spacing: .01em;
+  color: #FFF9EE; text-shadow: 0 1px 2px rgba(0, 0, 0, .96), 0 2px 8px rgba(0, 0, 0, .55); word-break: break-word;
+}
+.rename-input {
+  width: calc(100% - 2px); height: 20px; padding: 0 4px; border-radius: 4px;
+  border: 1px solid rgba(168, 216, 255, .92); background: rgba(18, 31, 39, .94); color: #FFF;
+  font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif; font-size: 11px; line-height: 18px; text-align: center; outline: none;
+  user-select: text; -webkit-user-select: text; pointer-events: auto; box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+}
+.drop-slot {
+  position: absolute; left: 0; top: 0; width: var(--cell-w); height: var(--cell-h); z-index: 8; pointer-events: none;
+  border-radius: 9px; border: 1.5px dashed rgba(255, 248, 235, .68); background: rgba(255, 248, 235, .08);
+  transition: transform .16s var(--ease-out), border-color .16s, background .16s;
+}
+.drop-slot::after {
+  content: attr(data-label); position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%); white-space: nowrap;
+  padding: 4px 7px; border-radius: 999px; background: rgba(8, 14, 13, .78); color: #FFF4E0; font-size: 10px; line-height: 1;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 4px 12px rgba(0, 0, 0, .25);
+}
+.drop-slot.is-swap { border-style: solid; border-color: rgba(255, 186, 114, .92); background: rgba(255, 170, 110, .14); }
+.marquee { position: absolute; left: 0; top: 0; z-index: 14; border: 1px solid rgba(164, 216, 255, .96); background: rgba(120, 190, 255, .22); border-radius: 2px; pointer-events: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, .12), 0 6px 20px rgba(0, 0, 0, .18); }
+
+/* ============================================================
+   6. 选择动作条、右键菜单、Toast
+   ============================================================ */
+.select-bar {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 26;
+  display: flex; align-items: center; gap: 4px; padding: 5px 6px 5px 14px; border-radius: 999px; white-space: nowrap;
+  background: rgba(10, 17, 15, .72); border: 1px solid rgba(255, 244, 225, .18);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .08);
+  -webkit-backdrop-filter: blur(24px) saturate(150%); backdrop-filter: blur(24px) saturate(150%);
+  animation: barIn .26s var(--ease-out) both;
+}
+@keyframes barIn { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.select-count { display: inline-flex; align-items: center; gap: 8px; padding-right: 8px; font-size: 12px; color: rgba(255, 248, 235, .84); }
+.select-count i { width: 7px; height: 7px; border-radius: 2px; background: var(--select); box-shadow: 0 0 0 3px rgba(120, 190, 255, .16); }
+.select-bar button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 999px; font-size: 11.5px; transition: background .18s, transform .18s, color .18s, filter .18s; }
+.select-bar button:active { transform: scale(.96); }
+.select-bar button .ui-ico { width: 13px; height: 13px; }
+.sel-primary { background: linear-gradient(135deg, rgba(236, 208, 152, .96), rgba(214, 168, 100, .96)); color: #2B1C0E; font-weight: 600; box-shadow: 0 4px 12px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.sel-primary:hover { filter: brightness(1.06); }
+.sel-ghost { color: rgba(255, 248, 235, .66); }
+.sel-ghost:hover { background: rgba(255, 248, 235, .1); color: #FFF; }
+
+.ctx-menu {
+  position: absolute; left: 0; top: 0; z-index: 60; width: 222px; padding: 6px; border-radius: 14px;
+  background: rgba(11, 18, 16, .8); border: 1px solid var(--glass-line); color: rgba(255, 248, 235, .92);
+  box-shadow: 0 26px 64px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .08);
+  -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%);
+  transform-origin: top left; animation: menuIn .16s var(--ease-out) both;
+}
+@keyframes menuIn { from { opacity: 0; transform: scale(.95) translateY(-3px); } to { opacity: 1; transform: none; } }
+.ctx-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px 5px; font-size: 10.5px; letter-spacing: .1em; color: rgba(255, 244, 226, .42); text-transform: uppercase; }
+.ctx-head b { max-width: 130px; font-weight: 500; letter-spacing: .02em; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(255, 244, 226, .56); }
+.ctx-item { display: flex; align-items: center; gap: 9px; width: 100%; height: 33px; padding: 0 10px; border-radius: 9px; text-align: left; font-size: 12.5px; color: rgba(255, 248, 235, .88); transition: background .14s, color .14s; }
+.ctx-item:hover, .ctx-item:focus-visible { background: rgba(255, 244, 225, .1); color: #FFF; outline: none; }
+.ctx-item > .ui-ico { width: 14px; height: 14px; color: rgba(231, 201, 143, .85); }
+.ctx-item kbd { margin-left: auto; font-family: "Manrope", sans-serif; font-size: 10px; color: rgba(255, 244, 226, .38); }
+.ctx-sep { height: 1px; margin: 5px 8px; background: rgba(255, 255, 255, .09); }
+
+.toast-stack { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 70; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.select-bar:not([hidden]) + .toast-stack { bottom: 72px; }
+.toast {
+  display: flex; align-items: center; gap: 9px; max-width: min(460px, calc(100vw - 32px)); padding: 8px 15px 8px 9px; border-radius: 999px;
+  background: rgba(10, 17, 15, .82); border: 1px solid rgba(255, 244, 225, .17); color: rgba(255, 248, 235, .94);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .08);
+  -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
+  font-size: 12.5px; letter-spacing: .01em; line-height: 1.35; pointer-events: auto; animation: toastIn .3s var(--ease-out) both;
+}
+@keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
+.toast.out { animation: toastOut .22s ease-in both; }
+@keyframes toastOut { to { opacity: 0; transform: translateY(7px) scale(.97); } }
+.toast-ic { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--gold-soft); color: var(--gold); }
+.toast-ic .ui-ico { width: 14px; height: 14px; }
+.toast-ic.toast-art { background: none; border-radius: 7px; overflow: hidden; padding: 0; }
+.toast-ic.toast-art svg { width: 100%; height: 100%; display: block; }
+.toast-msg { min-width: 0; }
+
+/* ============================================================
+   7. 响应式与减少动效
+   ============================================================ */
+@media (max-width: 900px) {
+  :root { --icon-top: 116px; }
+  .clock { top: 52px; }
+  .app-drawer { width: min(680px, calc(100vw - 24px)); }
+}
+@media (max-width: 640px) {
+  :root { --icon-left: 10px; --icon-top: 142px; --cell-w: 82px; --cell-h: clamp(62px, calc((100vh - 250px) / 8), 86px); }
+  .clock { top: 66px; left: 16px; }
+  .clock-day { font-size: clamp(30px, 9vw, 42px); }
+  .clock-row { font-size: 11px; margin-top: 6px; }
+  .top-dock { height: 46px; gap: 2px; padding: 0 5px; border-radius: 16px; }
+  .dock-btn, .dock-app { width: 34px; height: 34px; border-radius: 10px; }
+  .dock-app .mini-art, .dock-launcher .launcher-art { width: 26px; height: 26px; }
+  .dock-launcher .launcher-art svg { width: 15px; height: 15px; }
+  .dock-settings .gear-svg { width: 20px; height: 20px; }
+  .dock-sep { display: none; }
+  .app-drawer { top: 56px; width: calc(100vw - 20px); min-height: 0; max-height: calc(100vh - 76px); overflow-y: auto; padding: 12px 11px 10px; border-radius: 18px; }
+  .drawer-head { padding-bottom: 9px; }
+  .drawer-all { font-size: 18px; }
+  .drawer-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; max-height: none; overflow: visible; }
+  .cat-preview { min-height: 98px; padding: 12px 14px; }
+  .drawer-detail { position: fixed; inset: 76px 12px 16px; }
+  .detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .settings-pop { top: 56px; width: min(288px, calc(100vw - 20px)); right: -4px; }
+  .select-bar { max-width: calc(100vw - 16px); padding-left: 10px; gap: 2px; }
+  .select-bar button { padding: 0 9px; }
+}
+@media (max-height: 820px) and (min-width: 641px) {
+  :root { --icon-top: 82px; --cell-h: clamp(62px, calc((100vh - 178px) / 8), 82px); --tile-size: clamp(36px, 5.2vh, 46px); }
+  .clock-day { font-size: clamp(30px, 4vw, 48px); }
+  .clock-row { margin-top: 6px; font-size: 12px; }
+  .desk-icon { gap: 3px; padding-top: 3px; }
+  .icon-label { font-size: 10.5px; line-height: 1.2; }
+  .app-drawer { min-height: 400px; }
+  .drawer-body { max-height: calc(100vh - 190px); }
+  .cat-preview { min-height: 102px; padding: 12px 16px; }
+  .cat-mini { width: 36px; height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  .petal, .mote { animation: none !important; }
+}
+</style>
+</head>
+<body>
+<!-- ============================================================
+     UI 图标雪碧图（界面控件）
+     ============================================================ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="ui-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.4 5.6 2-5.6 2L12 18.4l-1.9-5.5-5.6-2 5.6-2z"/><path d="M19 16.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
+    <symbol id="ui-open" viewBox="0 0 24 24"><path d="M8 5h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="m10 9 5 3-5 3z"/></symbol>
+    <symbol id="ui-rename" viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+    <symbol id="ui-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2.5h6a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5z"/></symbol>
+    <symbol id="ui-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4L4 9"/><path d="M4 5v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4L20 15"/><path d="M20 19v-4h-4"/></symbol>
+    <symbol id="ui-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.3"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.3"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.3"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.3"/></symbol>
+    <symbol id="ui-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></symbol>
+    <symbol id="ui-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></symbol>
+    <symbol id="ui-chevron-down" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
+  </defs>
+</svg>
+
+<div class="scene" id="scene">
+  <!-- 壁纸与氛围 -->
+  <div class="wallpaper" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="ambient" aria-hidden="true">
+    <i class="petal" style="--x:66%;--y:14%;--s:13px;--dx:-52px;--dy:84px;--rot:164deg;--d:14s;--delay:-2s"></i>
+    <i class="petal" style="--x:78%;--y:32%;--s:9px;--dx:-34px;--dy:96px;--rot:-140deg;--d:17s;--delay:-7s"></i>
+    <i class="petal" style="--x:88%;--y:58%;--s:14px;--dx:-58px;--dy:-58px;--rot:120deg;--d:19s;--delay:-4s"></i>
+    <i class="petal" style="--x:52%;--y:24%;--s:8px;--dx:-24px;--dy:70px;--rot:200deg;--d:15s;--delay:-9s"></i>
+    <i class="petal" style="--x:72%;--y:76%;--s:11px;--dx:-64px;--dy:-40px;--rot:-110deg;--d:21s;--delay:-3s"></i>
+    <i class="petal" style="--x:39%;--y:64%;--s:7px;--dx:22px;--dy:-58px;--rot:150deg;--d:18s;--delay:-11s"></i>
+    <i class="mote" style="--x:48%;--y:28%;--s:4px;--delay:-1s"></i>
+    <i class="mote" style="--x:58%;--y:46%;--s:3px;--delay:-3.5s"></i>
+    <i class="mote" style="--x:68%;--y:20%;--s:5px;--delay:-2s"></i>
+    <i class="mote" style="--x:82%;--y:38%;--s:3px;--delay:-4.5s"></i>
+    <i class="mote" style="--x:74%;--y:66%;--s:4px;--delay:-.6s"></i>
+    <i class="mote" style="--x:92%;--y:50%;--s:3px;--delay:-5.2s"></i>
+    <i class="mote" style="--x:36%;--y:80%;--s:3px;--delay:-2.8s"></i>
+    <i class="mote" style="--x:54%;--y:14%;--s:3px;--delay:-4s"></i>
+  </div>
+
+  <!-- 网格测量探针（不可见） -->
+  <div class="grid-probe" id="gridProbe" aria-hidden="true"></div>
+
+  <!-- 左上时钟 -->
+  <div class="clock" role="timer" aria-label="桌面时钟">
+    <div class="clock-day" id="clockDay">THURSDAY</div>
+    <div class="clock-row"><span id="clockDate">24 DEC 2026</span><span class="clock-rule" aria-hidden="true"></span><span id="clockTime">22:53</span></div>
+  </div>
+
+  <!-- 顶部图标栏：左端分类下拉 / 中间 5 个常用软件 / 右端设置齿轮 -->
+  <div class="dock-cluster" id="dockCluster">
+    <header class="top-dock" id="topDock" aria-label="DeskZen 顶部图标栏">
+      <button class="dock-btn dock-launcher" id="dockLauncher" type="button" aria-label="全部应用分类" aria-haspopup="true" aria-expanded="false" aria-controls="appDrawer" title="全部应用">
+        <span class="launcher-art" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.2" height="6.2" rx="2"/><rect x="13.8" y="4" width="6.2" height="6.2" rx="2"/><rect x="4" y="13.8" width="6.2" height="6.2" rx="2"/><rect x="13.8" y="13.8" width="6.2" height="6.2" rx="2"/></svg></span>
+      </button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <div class="dock-apps" id="dockApps" role="group" aria-label="常用软件"></div>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button class="dock-btn dock-settings" id="dockSettings" type="button" aria-label="桌面图标设置" aria-haspopup="true" aria-expanded="false" aria-controls="settingsPanel" title="桌面图标设置">
+        <svg class="ui-ico gear-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 2.8h3.6l.4 2.2 1.8.8 1.9-1.3 2.5 2.5-1.3 1.9.8 1.8 2.2.4v3.6l-2.2.4-.8 1.8 1.3 1.9-2.5 2.5-1.9-1.3-1.8.8-.4 2.2h-3.6l-.4-2.2-1.8-.8-1.9 1.3-2.5-2.5 1.3-1.9-.8-1.8-2.2-.4v-3.6l2.2-.4.8-1.8-1.3-1.9 2.5-2.5 1.9 1.3 1.8-.8z"/><circle cx="12" cy="12" r="3.1"/></svg>
+      </button>
+    </header>
+
+    <!-- 左端下拉：全部图标自动分类（类别卡片 → 嵌套图标详情） -->
+    <section class="app-drawer" id="appDrawer" aria-label="全部应用分类" hidden>
+      <div class="drawer-head">
+        <div class="drawer-title"><span class="drawer-all">全部</span><span class="drawer-count" id="drawerCount">16 个图标 · 自动分类</span></div>
+        <span class="drawer-view"><span>视图：类别</span><svg class="ui-ico" aria-hidden="true"><use href="#ui-chevron-down"/></svg></span>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+      <div class="drawer-foot"><span>点击分类展开图标</span><span id="drawerFootMeta">共 5 类 · 自动归类</span></div>
+      <div class="drawer-detail" id="drawerDetail" hidden></div>
+    </section>
+
+    <!-- 右端齿轮：桌面图标设置 -->
+    <aside class="settings-pop" id="settingsPanel" aria-label="桌面图标设置" hidden>
+      <div class="settings-head">
+        <div><span class="settings-eyebrow">DESKZEN SETTINGS</span><h3>桌面图标设置</h3></div>
+        <button class="settings-close" id="settingsClose" type="button" aria-label="关闭设置"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="settings-row">
+        <div class="settings-copy"><b>桌面氛围动效</b><span>飘落花瓣与金色光尘</span></div>
+        <button class="switch is-on" id="toggleAmbience" type="button" role="switch" aria-checked="true" aria-label="桌面氛围动效"><i></i></button>
+      </div>
+      <div class="settings-row">
+        <div class="settings-copy"><b>图标名称标签</b><span>悬停或选中时仍会显示</span></div>
+        <button class="switch is-on" id="toggleLabels" type="button" role="switch" aria-checked="true" aria-label="图标名称标签"><i></i></button>
+      </div>
+      <div class="settings-actions">
+        <button class="settings-action is-primary" id="barOrganize" type="button"><svg class="ui-ico"><use href="#ui-spark"/></svg>一键整理</button>
+        <button class="settings-action" id="settingsGroup" type="button"><svg class="ui-ico"><use href="#ui-grid"/></svg>按类型分组</button>
+      </div>
+      <div class="settings-foot">设置即时生效 · 仅当前演示会话</div>
+    </aside>
+  </div>
+
+  <!-- 模拟桌面：图标层与选择框 -->
+  <main class="desktop" id="desktop" aria-label="模拟桌面">
+    <div class="icon-layer" id="iconLayer" role="listbox" aria-multiselectable="true" aria-label="桌面图标"></div>
+    <div class="drop-slot" id="dropSlot" hidden></div>
+    <div class="marquee" id="marquee" hidden></div>
+  </main>
+
+  <!-- 选中图标后的原生动作条 -->
+  <div class="select-bar" id="selectBar" hidden role="toolbar" aria-label="已选图标操作">
+    <span class="select-count"><i aria-hidden="true"></i><span id="selectCount">已选 1 个图标</span></span>
+    <button class="sel-primary" type="button" data-sel-action="collect"><svg class="ui-ico"><use href="#ui-folder"/></svg><span id="selCollectLabel">收纳到「项目资料」</span></button>
+    <button class="sel-ghost" type="button" data-sel-action="clear">取消选择</button>
+  </div>
+
+  <!-- 轻量反馈 Toast -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <!-- 桌面原生右键菜单（由 JS 按目标渲染） -->
+  <div class="ctx-menu" id="ctxMenu" role="menu" hidden></div>
+</div>
+
+<!-- ============================================================
+     设计规格（HTML 为唯一事实源；Markdown 由脚本从此区块生成）
+     ============================================================ -->
+<script type="application/json" id="design-spec">
+{
+  "meta": {
+    "product": "DeskZen",
+    "title": "DeskZen 桌面图标管理 · 模拟桌面设计说明",
+    "version": "2.3.0",
+    "edition": "重做版 · 第二阶段：顶部图标栏与自动分类",
+    "tagline": "把桌面，整理成一片安静。",
+    "html": "deskzen-ui-v2.html",
+    "md": "deskzen-ui-v2.md",
+    "audience": "产品、设计、前端与验收协作方",
+    "docType": "与可交互 HTML 绑定的设计说明（自动生成）"
+  },
+  "overview": {
+    "concept": "DeskZen 是一款运行在桌面之上的图标管理软件。它不是后台管理系统，也没有侧栏导航、仪表盘、数据图表或表格列表。重做版回到桌面本身：以一整幅可交互的模拟桌面作为产品第一现场，壁纸、时钟、图标网格与原生右键菜单共同构成一幅真实可感的桌面画面，所有管理动作都发生在桌面原生的操作语法里。桌面顶部居中悬浮一条图标栏：左端展开自动分类的全部图标面板，中间是 5 个常用软件，右端齿轮进入桌面图标设置；桌面下缘不设任务栏，右上角不设目录搜索框，整幅壁纸完整暴露在界面之下。",
+    "goals": [
+      "第一眼就是桌面，而不是任何形式的后台界面。",
+      "每个可见元素都服务于桌面隐喻：壁纸、桌面图标、悬浮时钟、顶部图标栏、右键菜单与选择框。",
+      "管理动作轻量、即时、不打断沉浸：选中、拖拽、吸附、交换、重命名、收纳、整理与分类下钻。",
+      "顶部图标栏成为第一入口：常用软件一点启动，全部图标自动归入可嵌套查看的分类面板，设置只留一枚齿轮。",
+      "固定件保持精简：左上时钟与顶部图标栏之外不增加任务栏、搜索框或常驻面板。"
+    ],
+    "principles": [
+      { "title": "先场景，后功能", "text": "先把用户每天面对的桌面做真、做美、做顺手，再讨论管理功能长在哪里。" },
+      { "title": "桌面原生语法", "text": "单击选中、Ctrl 多选、空白处框选、双击打开、右键管理、拖拽换位——不发明新的后台式操作。" },
+      { "title": "温暖而克制", "text": "界面表面使用深色半透明玻璃，把颜色留给壁纸；强调色只在关键动作上出现。" },
+      { "title": "自动归类，可下钻", "text": "分类不靠用户手工建文件夹：图标自带分类字段，顶部面板实时聚合成类别卡片，点击类别再查看其中图标。" },
+      { "title": "可演示也诚实", "text": "启动应用、收纳等动作明确标注演示；页面内的整理、分组、分类下钻与显示开关都真实生效。" }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "wallpaper",
+      "name": "壁纸与氛围层",
+      "purpose": "整屏铺满的东方古典油画壁纸建立第一眼情绪：墨绿与鎏金交织、朱红牡丹与青绿华服。左侧叠加轻微渐变暗角保证图标可读，飘落花瓣与金色光尘提供缓慢呼吸感。",
+      "zones": ["AI 生成的 16:9 古典油画壁纸（CDN 托管）", "左侧与底部可读性渐变暗角", "7 片缓慢飘落的花瓣", "8 颗明暗呼吸的金色光尘"],
+      "interactions": ["背景层不拦截任何指针事件", "开启系统减少动态效果后花瓣与光尘停止运动", "齿轮设置中的「桌面氛围动效」可整体淡出并暂停氛围层，再开启时恢复"]
+    },
+    {
+      "id": "desktop-icons",
+      "name": "桌面图标层",
+      "purpose": "左侧双列 8 行、共 16 个高保真矢量图标，是桌面的主体与管理的对象。图标包含系统图标、常用应用、文件夹与文档四类，全部使用内联 SVG 绘制，不依赖外部图标库；每个图标还带一个预设分类字段，供顶部图标栏自动归类。",
+      "zones": ["2 × 8 桌面图标网格", "回收站 / 豆包 / Visual Studio Code / Qoder CN / 微信 / 飞书 / Google Chrome / Figma / 剪映专业版 / Steam / WorkBuddy / DeepSeek / 项目资料 / 设计素材 / 下载 / 周报复盘.docx", "预设分类：沟通与助手 / 开发与设计 / 影音与娱乐 / 文件与资料 / 系统工具", "图标悬停、选中、拖拽、重命名等状态", "拖拽落点槽与交换提示"],
+      "interactions": ["单击选中，Ctrl / ⌘ / Shift 点击可多选", "按住图标拖动，实时显示目标格子与放置/交换提示", "松手后吸附到最近网格，目标格已有图标则平滑交换位置", "双击或回车打开图标（演示反馈）", "F2 或右键重命名；改名后顶部图标栏的分类面板与详情同步使用新名称", "顶部图标栏的分类详情项被点击时，在桌面定位并选中对应图标"]
+    },
+    {
+      "id": "desktop-chrome",
+      "name": "桌面固定件与顶部图标栏",
+      "purpose": "模拟桌面上的固定件只有两处：左上大号星期与实时日期时间，以及顶部居中的图标栏。图标栏由左端分类启动器、中间 5 个常用软件和右端设置齿轮组成，取代旧的 DeskZen 文字悬浮条。它们是桌面的一部分，不是独立后台页面；底部不设置任务栏或托盘，右上角不设置目录搜索框。",
+      "zones": ["左上大号英文星期 + 日期 + 实时时钟", "顶部居中图标栏：左端四宫格分类启动器、中间 5 个常用软件（豆包 / 微信 / 飞书 / Google Chrome / Visual Studio Code）、右端手绘齿轮", "悬挂在图标栏下方的分类下拉面板、嵌套分类详情与设置弹层"],
+      "interactions": ["左上时钟每秒刷新", "点击左端启动器展开或收起自动分类面板", "点击中间常用图标选中并启动对应桌面图标（演示），同时关闭已开浮层", "点击右端齿轮展开或收起桌面图标设置弹层", "分类面板与设置弹层互斥；点击图标栏外部或按 Esc 逐层关闭"]
+    },
+    {
+      "id": "management-layer",
+      "name": "桌面管理浮层",
+      "purpose": "管理能力以桌面原生浮层出现：选中图标后底部出现轻量动作条，空白处或图标上右键出现菜单，重命名在当前图标标签处原地输入，分类面板与设置弹层从顶部图标栏向下展开，操作结果以底部 Toast 轻提示。",
+      "zones": ["底部选中动作条（已选数量、收纳到项目资料、取消选择）", "桌面与图标右键菜单", "图标标签内联重命名输入框", "顶部图标栏下的分类下拉面板、嵌套分类详情与齿轮设置弹层", "底部 Toast 通知堆叠"],
+      "interactions": ["选中任意图标显示动作条，全部取消后自动收起", "右键桌面：整理桌面图标 / 按类型自动分组 / 刷新桌面 / 桌面图标设置", "右键图标：打开 / 重命名 / 收纳到项目资料 / 整理桌面 / 刷新", "右键「桌面图标设置」直接打开齿轮设置弹层", "Esc 分层关闭：嵌套详情 → 分类面板 / 设置弹层 → 右键菜单 → 取消选择", "所有操作均给出 Toast 反馈"]
+    }
+  ],
+  "screens": [
+    {
+      "id": "top-dock",
+      "name": "顶部图标栏（Top Dock）",
+      "eyebrow": "TOP DOCK",
+      "purpose": "桌面顶部居中的深色玻璃图标栏，是 DeskZen 的常驻入口。整体为 52px 高的圆角胶囊条（约 340×52，圆角 18px），内部分三段：左端分类启动器、中间 5 个常用软件图标、右端手绘齿轮设置入口，段与段之间用 22px 渐变分隔线隔开。",
+      "elements": ["深色玻璃胶囊条：深墨玻璃底、暖色 1px 描边、顶部居中的鎏金细高光、0 18px 48px 投影", "左端分类启动器：松石渐变 30px 方形底板 + 四宫格线性图标；展开时底板旋转 90° 并转为鎏金渐变", "中间 5 个常用软件：豆包、微信、飞书、Google Chrome、Visual Studio Code（复用桌面图标矢量）", "每个常用图标下方 4px 圆点指示器，悬停时拉长为 12px 金色短横", "右端齿轮：手写内联 SVG（八齿齿轮轮廓 + 中心圆），悬停旋转 38°，打开时定格在 90°", "两条 22px 渐变分隔线（不参与键盘顺序）"],
+      "interactions": ["悬停常用图标上浮 2px 并放大 1.08 倍；按下缩至 0.9 倍", "点击常用图标：对应图标上跳回弹 400ms，桌面图标被选中，底部 Toast 显示「正在启动…（演示）」，并关闭已展开的下拉或设置浮层", "点击左端启动器展开或收起分类下拉面板，启动器进入 is-open 状态并同步 aria-expanded", "点击右端齿轮展开或收起设置弹层，齿轮进入 is-open 状态并同步 aria-expanded", "分类面板与设置弹层互斥：打开其一会自动关闭另一个；点击图标栏外部区域或按 Esc 逐层关闭", "640px 以下图标栏收窄为 46px 高、34px 按钮并隐藏分隔线，仍保留全部 7 个入口，不隐藏"]
+    },
+    {
+      "id": "category-drawer",
+      "name": "分类下拉面板（自动归类）",
+      "eyebrow": "CATEGORY DRAWER",
+      "purpose": "点击左端启动器后从图标栏下方展开的深色玻璃面板，参照系统开始菜单「全部 / 视图：类别」的信息结构，但完全使用 DeskZen 的暗色玻璃与鎏金语言。面板不是搜索框，不含输入框或筛选逻辑；它把桌面 16 个图标按预设分类字段实时聚合成 5 张分类卡片，每张卡片以 2×2 迷你图标预览该类内容。",
+      "elements": ["面板容器：宽 min(760px, 100vw − 32px)，最小高度 440px，圆角 22px，顶部居中以 scale + 位移展开", "头部左侧：「全部」衬线标题 +「16 个图标 · 5 类自动分类」计数", "头部右侧：只读胶囊标签「视图：类别」与向下 chevron（仅展示当前视图，不可切换）", "4 列分类卡片网格：沟通与助手 4 / 开发与设计 4 / 影音与娱乐 3 / 文件与资料 4 / 系统工具 1", "卡片内迷你图标预览：4 项时为 2×2；3 项时为三列横排；1 项时单列居中", "卡片下方分类名 + 数量胶囊徽标", "底部说明条：「点击分类展开图标」与「共 5 类 · 自动归类」"],
+      "interactions": ["分类由每个图标的 cat 字段运行时聚合，按「沟通与助手 → 开发与设计 → 影音与娱乐 → 文件与资料 → 系统工具」固定顺序排列，未知分类自动落入「其他」", "分类卡悬停或键盘聚焦：卡片上浮 3px、底色转暖金、描边提亮；按下微缩 0.985", "点击分类卡片打开嵌套详情；分类网格主体压暗并模糊 2px，详情层淡入", "重命名图标后再次打开面板或点击分类，名称与数量实时重算", "点击面板外区域、再次点击启动器或按 Esc 关闭"]
+    },
+    {
+      "id": "category-detail",
+      "name": "嵌套分类详情",
+      "eyebrow": "NESTED DETAIL",
+      "purpose": "在分类面板内部叠加的第二层面板，对应「点击某个分类后查看其中图标」的嵌套交互。详情层覆盖在压暗模糊的分类网格之上，保留返回入口、分类标题与按图标类型再分组的图标网格；例如「文件与资料」会再分为「文件夹 · 3」与「文档 · 1」两个子组。",
+      "elements": ["详情层：绝对定位内嵌在分类面板中，顶部鎏金描边、深色渐变玻璃底、圆角 18px、0 28px 72px 投影", "顶部行：「返回分类」胶囊按钮、分类标题（衬线 20px）、右侧数量与分组数（如 4 个图标 · 2 组）", "嵌套子组标题：文件夹 / 文档 / 应用 / 系统 + 数量 + 延伸细线（仅当分类内多于一种类型时显示）", "4 列图标网格：46px 矢量图标 + 最多两行名称标签", "「返回分类」与详情项的悬停、按下、键盘焦点状态"],
+      "interactions": ["点击「返回分类」收起详情层回到分类卡片网格，面板保持打开", "点击任意图标项：分类面板关闭，对应桌面图标被选中并弹出底部动作条，Toast 提示「已在桌面定位并选中『名称』」", "按 Esc 优先关闭详情层，第二次 Esc 才关闭整个分类面板", "分类内只有一种图标类型时不显示子组标题，避免多余层级；存在多种类型时自动按类型嵌套分组", "右侧元信息实时显示图标总数与分组数，随分类内容变化"]
+    },
+    {
+      "id": "settings-panel",
+      "name": "齿轮设置弹层",
+      "eyebrow": "DOCK SETTINGS",
+      "purpose": "向右端齿轮下方展开的桌面图标设置弹层，宽 304px，右对齐图标栏。它承接原顶部文字条里的「一键整理」和桌面右键的「桌面图标设置」，并提供两个真实生效的桌面显示开关。",
+      "elements": ["弹层容器：宽 304px，圆角 18px，以顶部右侧为原点缩放淡入，深色玻璃底", "头部：DESKZEN SETTINGS 眉标 +「桌面图标设置」衬线标题 + 右上关闭按钮", "开关行一：桌面氛围动效（飘落花瓣与金色光尘）", "开关行二：图标名称标签（悬停或选中时仍会显示）", "38×22 胶囊开关：开启为鎏金渐变 + 滑块右移变深色；关闭为半透明灰 + 滑块居左暖白", "操作按钮组：「一键整理」鎏金主按钮、「按类型分组」玻璃次按钮", "底部说明：「设置即时生效 · 仅当前演示会话」"],
+      "interactions": ["「桌面氛围动效」关闭时给场景加 ambience-off：花瓣与光尘层 350ms 淡出并暂停，再开启恢复", "「图标名称标签」关闭时给场景加 labels-hidden：所有图标标签淡出下移，悬停、选中、键盘聚焦或正在重命名时单独恢复显示", "两个开关均同步 aria-checked 并弹出 Toast 反馈", "点击「一键整理」关闭设置弹层并把全部图标恢复标准网格顺序；点击「按类型分组」关闭设置弹层并按应用 / 文件夹 / 文档 / 系统重排", "桌面空白处右键「桌面图标设置」也打开同一弹层；Esc、关闭按钮或点击外部关闭", "打开设置会关闭分类面板，打开分类面板也会关闭设置"]
+    },
+    {
+      "id": "icon-grid",
+      "name": "图标网格与一键整理",
+      "eyebrow": "DESKTOP GRID",
+      "purpose": "16 个图标按行优先排列在 2 列 8 行的隐式网格上；打开顶部图标栏右端齿轮，点击设置弹层里的「一键整理」或右键菜单即可恢复标准顺序，所有图标以弹性缓动平滑归位。",
+      "elements": ["图标容器", "悬停高亮底", "选中蓝框", "刷新闪烁"],
+      "interactions": ["初始按标准顺序渲染", "一键整理恢复 INITIAL_ORDER", "按类型自动分组把应用、文件夹、文档、系统重新排布", "刷新桌面播放一次整体闪烁"]
+    },
+    {
+      "id": "icon-drag",
+      "name": "拖拽吸附与位置交换",
+      "eyebrow": "DRAG & SNAP",
+      "purpose": "图标可自由拖动；拖动过程中目标网格显示虚线落点槽，落在已有图标的格子上时变为暖橙色实线并提示与哪个图标交换。松手后基于 transform 平滑吸附。",
+      "elements": ["拖拽中的图标（放大 1.1 倍并微旋转）", "虚线落点槽「松开以放置到此处」", "暖橙交换槽「与『名称』交换位置」"],
+      "interactions": ["移动超过 4px 才判定为拖拽", "目标格为空时直接放置", "目标格被占用时与原图标交换位置", "原地松手则回到原位"]
+    },
+    {
+      "id": "selection",
+      "name": "选择、框选与多选",
+      "eyebrow": "SELECTION",
+      "purpose": "桌面原生选择：单选、Ctrl / ⌘ / Shift 增减选择、在空白处拖出蓝色半透明选框批量选择、Ctrl / ⌘ + A 全选。选中后底部出现玻璃动作条。",
+      "elements": ["选中蓝框", "蓝色半透明框选矩形", "底部选择动作条", "已选数量文案"],
+      "interactions": ["点击图标选中一个", "Ctrl / ⌘ / Shift 点击切换选择", "空白处拖拽框选，与选框相交的图标被选中", "Ctrl / ⌘ + A 全选", "点击空白、Esc 或动作条「取消选择」清空"]
+    },
+    {
+      "id": "context-menu",
+      "name": "右键菜单与桌面管理动作",
+      "eyebrow": "CONTEXT MENU",
+      "purpose": "桌面右键与图标右键提供与上下文相关的管理命令，菜单贴合光标位置并自动避开视口边缘。命令执行后通过 Toast 说明结果，其中「桌面图标设置」直接打开顶部齿轮设置弹层。",
+      "elements": ["玻璃右键菜单", "菜单分组标题", "快捷键提示", "Toast 通知"],
+      "interactions": ["空白处右键打开桌面菜单", "图标上右键先选中该图标再打开图标菜单", "整理桌面图标 / 按类型自动分组 / 刷新桌面立即生效", "收纳到项目资料给出演示反馈；桌面图标设置打开齿轮设置弹层", "右键打开菜单会收起已展开的分类面板或设置弹层；Esc 或点击外部关闭"]
+    }
+  ],
+  "designSystem": {
+    "colors": [
+      { "name": "墨夜底色", "token": "--night", "light": "#0A1411", "dark": "#12211D", "usage": "页面兜底背景、顶部图标栏与下拉面板最深的玻璃阴影基调" },
+      { "name": "暖纸文字", "token": "--paper", "light": "#FFF8EB", "dark": "rgba(255,248,235,.68)", "usage": "图标标签、分类标题与玻璃面板的主文字" },
+      { "name": "鎏金强调", "token": "--gold", "light": "#E7C98F", "dark": "rgba(231,201,143,.16)", "usage": "启动器展开态、分类卡悬停描边、开关开启态、主按钮与菜单图标" },
+      { "name": "松石品牌", "token": "--teal", "light": "#1F8A7A", "dark": "#3BC0AA", "usage": "左端分类启动器默认底板与品牌气质" },
+      { "name": "绛红花色", "token": "--crimson", "light": "#B7352F", "dark": "#E06A5E", "usage": "壁纸花瓣与氛围层，不用于界面文字" },
+      { "name": "选择蓝", "token": "--select", "light": "#78BEFF", "dark": "rgba(120,190,255,.22)", "usage": "图标选中框、框选矩形与动作条指示点" },
+      { "name": "深色玻璃", "token": "--glass-dark", "light": "rgba(10,17,15,.56)", "dark": "rgba(11,18,16,.82)", "usage": "顶部图标栏、分类面板、嵌套详情、设置弹层、右键菜单、动作条与 Toast" }
+    ],
+    "typography": [
+      { "role": "时钟大标题", "spec": "Manrope 200 · clamp(36px, 4.4vw, 64px) / 0.9 · 字距 0.085em · 大写", "usage": "左上英文星期，壁纸上的细体装饰标题" },
+      { "role": "时钟日期与时间", "spec": "Manrope 500 · clamp(12px, 1.06vw, 15px) · 字距 0.14em", "usage": "24 DEC 2026 与实时时间" },
+      { "role": "面板与分类标题", "spec": "Noto Serif SC 600 · 17–21px · 字距 0.06–0.08em", "usage": "分类面板「全部」、嵌套详情分类名、设置弹层标题" },
+      { "role": "图标栏控件与开关说明", "spec": "Noto Sans SC 400–500 · 10.5–12.5px / 1.3–1.45", "usage": "分类卡片名与数量、详情项名称、开关标题与描述、设置按钮、底部说明" },
+      { "role": "眉标与计数", "spec": "Manrope 500 · 9.5–11px · 字距 0.04–0.18em", "usage": "DESKZEN SETTINGS 眉标、图标与分类计数、底部元信息" },
+      { "role": "图标标签", "spec": "Noto Sans SC 500 · 11px / 1.25 · 最多两行", "usage": "桌面图标名称，双层深色文字阴影保证壁纸上可读" },
+      { "role": "菜单与提示", "spec": "Noto Sans SC 400–500 · 12–12.5px / 1.35", "usage": "右键菜单、Toast 正文与重命名输入" }
+    ],
+    "iconography": "桌面图标共 16 枚，全部为 64×64 viewBox 的内联 SVG，应用类采用 56×56 圆角 14px 的独立底板与渐变；文件夹为黄 / 玫红 / 蓝三色折页，文档为带蓝色 W 徽标的白色折角纸。顶部图标栏与分类面板复用同一套矢量：中间 5 个常用应用、分类卡片的 16 个预览位（全部 16 个图标恰好各出现一次）与详情网格都调用同一绘制函数。界面控件使用 24×24 线性 SVG 雪碧图，外加左端手绘四宫格启动器与右端手写八齿齿轮（齿轮轮廓 + 中心圆），不引用任何外部图标库或位图图标。",
+    "layout": "整屏固定场景 100vw × 100vh。图标网格由 CSS 变量驱动：左侧与顶部安全边距 clamp、2 列 × 8 行、每格宽高随视口自适应；用不可见网格探针读取解析后的像素值供拖拽与吸附计算。顶部图标栏绝对定位于顶部 12px、水平居中；分类面板在其下方 64px 处展开（宽 min(760px, 100vw − 32px)），设置弹层在齿轮正下方右对齐（宽 304px）。底部不设任务栏，选中动作条距视口底部 16px 居中，Toast 距视口底部 18px 居中。",
+    "radii": "应用图标底板 14px；顶部图标栏 18px；栏内按钮与分隔区 12px；启动器底板 10px；分类面板 22px；分类卡预览 16px；嵌套详情 18px；设置弹层 18px；设置按钮 10px；开关与数量徽标为全圆角；图标悬停 / 选中底 7px；落点槽 9px；右键菜单 14px；动作条与 Toast 为全圆角胶囊。",
+    "elevation": "图标使用 drop-shadow 5px/9px；顶部图标栏 0 18px 48px；分类面板 0 32px 90px；嵌套详情 0 28px 72px；设置弹层 0 28px 72px；右键菜单 0 26px 64px；动作条 0 18px 46px；Toast 0 16px 40px；所有玻璃表面叠加 1px 顶部内高光与 1px 暖色描边。",
+    "themes": "本阶段只提供一套「古典夜宴」深色沉浸主题：深色壁纸 + 深色玻璃浮层；顶部图标栏、分类面板与设置弹层均保持同一套深墨玻璃与鎏金描边，底部不设浅色任务栏。后续可扩展第二壁纸、浅色壁纸适配、壁纸自动取色与跟随主题的玻璃透明度。"
+  },
+  "componentInventory": [
+    { "group": "桌面图标（16 枚）", "items": ["回收站（透明玻璃桶 + 蓝色循环箭头）", "豆包（蓝色渐变 + 白色笑脸）", "Visual Studio Code（蓝色折带）", "Qoder CN（深色底 + 霓虹圆环）", "微信（绿色渐变 + 双气泡）", "飞书（蓝青渐变 + 白色折纸鸟）", "Google Chrome（三色圆环 + 蓝芯）", "Figma（深色底 + 五色几何）", "剪映专业版（黑底 + 白色交叉带）", "Steam（深蓝圆 + 白色连杆）", "WorkBuddy（青绿渐变 + 白色机器人脸）", "DeepSeek（浅蓝底 + 深蓝鲸形）", "项目资料（黄色文件夹）", "设计素材（玫红文件夹）", "下载（蓝色文件夹）", "周报复盘.docx（白色折角文档 + 蓝色 W）"] },
+    { "group": "图标状态", "items": ["默认", "悬停半透明白底", "选中蓝框", "拖拽放大与微旋转", "落点槽（放置）", "落点槽（交换）", "内联重命名输入框", "名称标签隐藏态（默认淡出，悬停 / 选中 / 聚焦 / 重命名恢复）"] },
+    { "group": "顶部图标栏", "items": ["52px 高深色玻璃胶囊条", "顶部鎏金细高光", "左端四宫格分类启动器（默认松石 / 展开鎏金旋转 90°）", "5 个常用应用按钮（豆包 / 微信 / 飞书 / Chrome / VS Code）", "每个应用下方圆点指示器（悬停拉长为金色短横）", "应用启动回弹态", "手写八齿齿轮按钮（悬停 38° / 打开 90°）", "两条渐变分隔线", "按钮悬停底、按下缩放、键盘焦点描边"] },
+    { "group": "分类下拉面板", "items": ["760px 宽玻璃面板（最小高 440px）", "「全部」衬线标题与自动计数", "「视图：类别」只读胶囊与 chevron", "4 列分类卡片网格", "分类卡 2×2 预览 / 三列预览 / 单列居中", "分类卡悬停上浮暖金描边、按下微缩", "分类名与数量徽标", "底部说明条（操作提示 + 共 N 类）", "面板展开动画、压暗模糊分类网格"] },
+    { "group": "嵌套分类详情", "items": ["内嵌详情层（鎏金描边 + 深色渐变底）", "「返回分类」胶囊按钮", "分类标题与「N 个图标 · M 组」元信息", "按图标类型嵌套的分组标题（文件夹 / 文档 / 应用 / 系统）", "4 列图标网格（46px 图标 + 两行名称）", "详情项悬停上浮与按下微缩", "Esc 逐层返回"] },
+    { "group": "齿轮设置弹层", "items": ["304px 宽设置弹层", "DESKZEN SETTINGS 眉标 + 桌面图标设置标题 + 关闭按钮", "桌面氛围动效开关（开启 / 关闭）", "图标名称标签开关（开启 / 关闭）", "鎏金胶囊开关滑块位移与光晕", "「一键整理」鎏金主按钮", "「按类型分组」玻璃次按钮", "底部说明条"] },
+    { "group": "玻璃表面", "items": ["顶部图标栏", "分类下拉面板", "嵌套分类详情", "齿轮设置弹层", "右键菜单", "选择动作条", "Toast 通知"] },
+    { "group": "原生控件", "items": ["框选矩形", "焦点可见描边", "Toast 内图标 / 图标艺术复用"] }
+  ],
+  "motion": [
+    { "name": "启动器展开 / 收起", "trigger": "点击顶部图标栏左端分类启动器", "duration": "280ms", "easing": "cubic-bezier(.34,1.56,.64,1)", "note": "四宫格底板旋转 90° 并缩放 1.04，同时由松石渐变过渡为鎏金渐变；收起时反向回到 0°" },
+    { "name": "常用图标悬停与启动回弹", "trigger": "悬停或点击中间常用应用", "duration": "180ms / 400ms", "easing": "cubic-bezier(.2,.85,.25,1)", "note": "悬停上浮 2px 并放大 1.08 倍；点击时模拟图标上跳 6px 后回落，底部圆点同时拉长成金色短横" },
+    { "name": "齿轮旋转", "trigger": "悬停或打开右端设置按钮", "duration": "450ms", "easing": "cubic-bezier(.34,1.56,.64,1)", "note": "悬停顺时针旋转 38° 并转暖金；设置弹层打开期间固定在 90°" },
+    { "name": "分类面板展开", "trigger": "点击启动器打开", "duration": "280ms", "easing": "cubic-bezier(.2,.85,.25,1)", "note": "以顶部中心为原点，由 opacity 0 + translateY(-10px) + scale(.97) 进入；关闭立即隐藏" },
+    { "name": "分类卡悬停与按下", "trigger": "悬停、聚焦或按住分类卡片", "duration": "220ms", "easing": "cubic-bezier(.2,.85,.25,1)", "note": "卡片上浮 3px、暖金底与描边渐显并浮起投影；按下时回到 -1px 并缩至 0.985" },
+    { "name": "嵌套详情进入与返回", "trigger": "点击分类卡片 / 点击返回分类", "duration": "240ms", "easing": "cubic-bezier(.2,.85,.25,1)", "note": "详情层由 opacity 0 + translateY(8px) + scale(.97) 淡入；同时分类网格 220ms 内压暗至 24% 并模糊 2px；返回时详情立即移除，网格恢复" },
+    { "name": "设置弹层进入", "trigger": "点击右端齿轮或右键桌面图标设置", "duration": "220ms", "easing": "cubic-bezier(.2,.85,.25,1)", "note": "以顶部右侧为原点，由 opacity 0 + translateY(-8px) + scale(.96) 展开" },
+    { "name": "开关滑块切换", "trigger": "点击两个桌面显示开关", "duration": "240ms", "easing": "cubic-bezier(.34,1.56,.64,1)", "note": "滑块左右位移 16px 带回弹，开启时轨道转为鎏金渐变并浮出 3px 光晕" },
+    { "name": "图标标签隐藏与恢复", "trigger": "关闭「图标名称标签」开关或悬停 / 选中图标", "duration": "180ms", "easing": "ease", "note": "标签整体淡出并上移 3px；单图标悬停、选中、聚焦或重命名时单独淡入归位" },
+    { "name": "氛围层淡出与恢复", "trigger": "切换「桌面氛围动效」开关", "duration": "350ms", "easing": "ease", "note": "花瓣与光尘层整体淡出至透明并暂停循环，再开启时淡入并继续" },
+    { "name": "图标吸附与交换", "trigger": "拖拽松手或执行整理 / 分组", "duration": "300ms", "easing": "cubic-bezier(.2,.85,.25,1)", "note": "所有图标通过 transform 平移，交换时双方同时平滑换位" },
+    { "name": "图标拖拽跟随", "trigger": "按住图标移动超过 4px", "duration": "0ms（跟随指针）", "easing": "linear", "note": "拖拽时关闭 transition，图标放大 1.1 倍并微旋转 -2°" },
+    { "name": "落点槽跟随", "trigger": "拖拽经过不同网格", "duration": "160ms", "easing": "cubic-bezier(.2,.85,.25,1)", "note": "虚线槽滑动到目标格；有占用时切为暖橙实线" },
+    { "name": "右键菜单进入", "trigger": "右键桌面或图标", "duration": "160ms", "easing": "cubic-bezier(.2,.85,.25,1)", "note": "以左上角为原点缩放 0.95→1" },
+    { "name": "选择动作条进入", "trigger": "首次选中图标", "duration": "260ms", "easing": "cubic-bezier(.2,.85,.25,1)", "note": "从视口底部上方 12px 处上浮并淡入" },
+    { "name": "Toast 进入与退出", "trigger": "操作反馈 / 自动消失", "duration": "300ms / 220ms", "easing": "cubic-bezier(.2,.85,.25,1) / ease-in", "note": "最多同屏 3 条，底部堆叠" },
+    { "name": "花瓣与光尘", "trigger": "页面持续展示", "duration": "13–21s / 6s", "easing": "ease-in-out alternate", "note": "低透明度、缓慢无限循环；减少动态效果或关闭氛围开关时停用" },
+    { "name": "桌面刷新闪烁", "trigger": "右键刷新桌面", "duration": "460ms", "easing": "cubic-bezier(.2,.85,.25,1)", "note": "图标层瞬时降透明并提亮后恢复" }
+  ],
+  "feedbackRules": [
+    "所有图标类操作（整理、分组、交换、收纳、重命名、打开）都用底部 Toast 给出文字反馈，不弹出后台式弹窗。",
+    "Toast 出现在视口底部居中、距底 18px；存在选中动作条时自动上移到动作条上方 18px 避让，同屏最多 3 条，1.8–2.8 秒后自动淡出。",
+    "顶部图标栏的展开、分类下钻、详情定位与开关切换都即时生效并附 Toast 文案；分类卡片与设置弹层不是阻塞式对话框。",
+    "属于模拟演示的动作（启动应用、收纳到项目资料）在文案中标注「演示」；一键整理、按类型分组、分类下钻定位与两个显示开关均为页面内真实生效。",
+    "浮层按 Esc 逐层关闭：嵌套详情 → 分类面板或设置弹层 → 右键菜单 → 取消选择；点击浮层外部区域时同步收起分类面板与设置弹层。",
+    "键盘焦点始终可见：图标、顶部图标栏按钮、分类卡、详情项、开关与设置按钮均使用浏览器焦点描边或暖白焦点态。"
+  ],
+  "boundaries": [
+    { "item": "后台管理系统形态", "state": "已移除", "detail": "重做版彻底移除上一版的侧栏导航、应用窗口、总览仪表盘、健康度环图、统计卡片、规则表格与设置面板；顶部图标栏、分类面板与设置弹层都是桌面上的玻璃浮层，不是后台页面或侧栏。" },
+    { "item": "壁纸图像", "state": "已实现", "detail": "壁纸为本次通过 AI 生成的原创东方古典油画风格图像，压缩为 404KB 的 JPEG 并上传至平台托管，以 CSS background-image 引用；无 base64 内嵌。" },
+    { "item": "桌面图标与界面图标资源", "state": "已实现", "detail": "16 枚桌面图标全部为手写内联 SVG，含渐变、底板、内部图形；顶部图标栏的 5 个常用应用与分类面板的 16 个预览位复用同一套矢量。界面控件使用内联 SVG 雪碧图，齿轮与四宫格启动器为手写内联 SVG，不依赖外部图标库或位图。" },
+    { "item": "顶部图标栏与自动分类", "state": "已实现（页面内）", "detail": "图标栏固定 7 个入口：左端分类启动器、中间 5 个常用应用（豆包 / 微信 / 飞书 / Google Chrome / VS Code）、右端设置齿轮。16 个图标各带一个预设 cat 字段，运行时自动聚合成 5 类（沟通与助手 4 / 开发与设计 4 / 影音与娱乐 3 / 文件与资料 4 / 系统工具 1），未知分类落入「其他」；分类详情再按图标类型嵌套分组。这是页面内预置映射与前端聚合，不是 AI 语义分类，也不读取真实系统应用列表。" },
+    { "item": "分类面板内的图标定位", "state": "已实现（页面内）", "detail": "在嵌套详情点击图标项会关闭面板、选中对应桌面图标并弹出动作条与 Toast；不做镜头飞行动画或额外高亮脉冲，桌面图标本身以选中蓝框作为定位结果。" },
+    { "item": "齿轮设置项的真实系统效果", "state": "部分实现", "detail": "「桌面氛围动效」与「图标名称标签」两个开关在当前页面内真实生效（淡出 / 暂停氛围层、隐藏并条件恢复标签），但不修改系统设置、不写入本地存储，刷新后恢复默认开启；「一键整理」「按类型分组」是真实的页面内重排。「视图：类别」仅为只读标签，不支持切换列表 / 网格等其他视图。" },
+    { "item": "自定义分类与拖拽归类", "state": "未实现", "detail": "分类名称、分类顺序与图标归属均为预置数据，不支持在面板中新建 / 重命名 / 删除分类、拖拽图标跨分类或把图标移出分类；后续接入真实文件与快捷方式后需改为读取系统元数据并允许用户覆盖。" },
+    { "item": "图标真实启动应用", "state": "未实现", "detail": "双击桌面图标或点击顶部常用应用只显示「正在启动…（演示）」Toast，不会真正打开本机软件、文件夹或网页；真实启动需要系统级集成，不在静态设计稿能力内。" },
+    { "item": "文件系统同步", "state": "未实现", "detail": "桌面上的 16 个图标是内置模拟清单，不读取、不移动、不删除用户真实桌面文件；重命名也只修改当前页面内的显示名称，并即时反映到分类面板与详情。" },
+    { "item": "拖拽布局能力", "state": "部分实现", "detail": "支持在 2 列 × 8 行网格内自由拖拽、空位放置与占位交换；不支持像素级自由摆放、跨分区拖拽或跨屏拖拽。" },
+    { "item": "收纳与桌面分区", "state": "部分实现", "detail": "本阶段「收纳到项目资料」只为选中图标给出演示反馈并取消选择，不会真的在桌面上生成收纳盒或分组；桌面分区盒子与批量飞入收纳动效留待下一阶段单独设计。" },
+    { "item": "一键整理与自动分组", "state": "已实现", "detail": "入口位于齿轮设置弹层的「一键整理」与「按类型分组」按钮，以及桌面右键菜单；分别把所有图标恢复标准顺序、按系统 / 应用 / 文件夹 / 文档重排。两者均为页面内重排动画，不改变图标归属。" },
+    { "item": "打开应用窗口", "state": "未实现", "detail": "本阶段不包含任何应用窗口；双击图标或点击常用应用不会打开窗口。分类面板、嵌套详情与设置弹层是页面内轻量浮层，不属于应用窗口，后续若要展示收纳抽屉将沿用同样的桌面玻璃浮层而非后台页面。" },
+    { "item": "底部任务栏与托盘", "state": "已移除", "detail": "按先前版本要求彻底去掉底部任务栏、开始按钮、任务栏搜索、任务视图、应用入口、托盘图标、双行系统时间与通知按钮；相关 HTML 结构、CSS、JS 交互与图标符号均已删除，桌面下缘完全留给壁纸；本版不会借顶部图标栏恢复任务栏。" },
+    { "item": "右上角目录搜索框", "state": "已移除", "detail": "按先前版本要求彻底去掉右上角「目录」搜索框及其下拉目录面板：相关 HTML 结构、CSS 样式、JS 筛选与键盘定位逻辑、图标压暗 / 命中 / 定位脉冲状态均已删除，右键菜单与快捷键也不再出现桌面目录。本版顶部左端新增的是「自动分类下拉面板」，不含搜索输入框、不响应键盘 / 聚焦，也不是全量目录列表。" },
+    { "item": "数据持久化", "state": "未实现", "detail": "不写入 localStorage 或后端；刷新页面后图标顺序、名称、选中状态、图标栏开合状态与两个显示开关全部恢复默认。" },
+    { "item": "多分辨率与触屏", "state": "部分实现", "detail": "针对 1440×900 主力桌面比例优化，并提供 900px、640px 宽度与 820px 高度断点；640px 以下图标栏收窄为 46px 高并保留 7 个入口，分类面板切为 2 列、详情网格切为 3 列、时钟下移避让。触屏拖拽、超宽屏与多显示器场景未专项设计。" },
+    { "item": "壁纸切换与浅色适配", "state": "未实现", "detail": "当前只有一套深色古典壁纸主题；浅色壁纸、动态壁纸、壁纸取色换肤未纳入本阶段，顶部图标栏与各浮层也未提供浅色主题变体。" }
+  ],
+  "binding": {
+    "sourceOfTruth": "deskzen-ui-v2.html 文件本身及其内嵌的 application/json 脚本区块 #design-spec。",
+    "rule": "HTML 是唯一事实源；deskzen-ui-v2.md 由 tools/design-doc.mjs 从 HTML 内嵌规格整篇生成，是只读产物，禁止直接编辑。对 HTML 的任何改动（包括只改样式、文案或空白）都会改变 source_sha256，必须重新生成 Markdown，否则校验失败；直接手改 Markdown 同样会导致校验失败。",
+    "commands": [
+      { "label": "生成 / 更新绑定的 Markdown", "command": "node tools/design-doc.mjs sync" },
+      { "label": "校验 HTML 与 Markdown 是否一致", "command": "node tools/design-doc.mjs check" }
+    ],
+    "enforcement": [
+      "Markdown frontmatter 的 source_sha256 记录生成时 HTML 的完整 SHA-256。",
+      "check 命令重新读取 HTML、解析 #design-spec、按同一模板重建预期 Markdown，并与现有 Markdown 逐字节比较。",
+      "只要 HTML 发生任意字节级改动，哈希与正文校验都会失败，直到重新执行 sync。",
+      "直接编辑 Markdown 的正文或哈希同样会失败；sync 会整篇覆盖，不会合并手改内容。",
+      "package.json 提供 npm run sync:doc 与 npm run check:doc 作为等价入口，脚本不依赖任何第三方 npm 包。"
+    ]
+  },
+  "acceptance": [
+    "打开 HTML 即见一整屏模拟桌面：壁纸、16 个桌面图标、左上悬浮时钟、顶部居中图标栏全部完整可见；旧 DeskZen 文字悬浮条、后台管理界面、底部任务栏与右上角「目录」搜索框均不存在。",
+    "顶部图标栏水平居中、位于顶部 12px，固定包含 7 个入口：左端分类启动器、中间 5 个常用应用（豆包 / 微信 / 飞书 / Google Chrome / VS Code）、右端手绘齿轮；悬停上浮、按下缩放、齿轮旋转与启动回弹均可见。",
+    "点击启动器展开分类下拉面板：头部显示「全部」与「16 个图标 · 5 类自动分类」，4 列分类卡片按沟通与助手 4 / 开发与设计 4 / 影音与娱乐 3 / 文件与资料 4 / 系统工具 1 排列，16 个图标全部出现在预览中；卡片悬停上浮暖金描边。",
+    "点击「文件与资料」进入嵌套详情：分类网格压暗模糊，详情标题与「4 个图标 · 2 组」元信息正确，内部再分为「文件夹 · 3」与「文档 · 1」两个子组；点击「返回分类」回到卡片网格，或按 Esc 先关详情、再关面板。",
+    "在嵌套详情点击任一图标项：分类面板关闭，对应桌面图标被选中并弹出底部动作条，Toast 提示「已在桌面定位并选中『名称』」；重命名图标后重新打开面板，分类内名称同步更新。",
+    "点击右端齿轮展开桌面图标设置弹层；「桌面氛围动效」关闭后花瓣与光尘淡出暂停、再开启恢复；「图标名称标签」关闭后标签默认隐藏，悬停 / 选中 / 聚焦 / 重命名时恢复显示；两个开关的勾选态与 Toast 同步。",
+    "设置弹层中的「一键整理」恢复标准网格顺序，「按类型分组」按系统 / 应用 / 文件夹 / 文档重排，两者执行后弹层收起并给出 Toast；分类面板与设置弹层互斥，点击外部或 Esc 可关闭；桌面右键「桌面图标设置」打开同一弹层。",
+    "点击中间常用应用或双击桌面图标：对应图标被选中并提示「正在启动…（演示）」；点击常用应用前若已展开分类面板或设置弹层，会先自动收起。",
+    "桌面图标为 2 列 × 8 行排列，在 1440×900 与 1280×720 视口下不溢出视口底部、标签不互相遮挡；900px / 640px 宽度与 820px 高度断点下图标栏仍完整可见且与时钟、图标不重叠。",
+    "单击选中、Ctrl / ⌘ / Shift 多选、Ctrl / ⌘ + A 全选、空白框选、拖拽交换、F2 或右键原地重命名、右键菜单、刷新桌面与底部动作条 / Toast 全部回归通过。",
+    "底部没有任务栏、开始按钮、托盘或任务栏应用入口；右上角没有目录搜索框，按 / 或右键菜单也不出现桌面目录入口；选中动作条与 Toast 在视口底部居中悬浮且不遮挡图标。",
+    "所有 CSS 与 JS 内联在单个 HTML 中；仅壁纸为平台托管的外部图片资源；控制台无报错、无横向溢出、无裂图。",
+    "tools/design-doc.mjs sync 生成的 deskzen-ui-v2.md 与 HTML 通过 check 校验，且直接手改 Markdown 会被 check 拒绝；版本号同步为 2.3.0。"
+  ]
+}
+</script>
+<script>
+(() => {
+  'use strict';
+
+  /* ============================================================
+     基础工具
+     ============================================================ */
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const pad2 = n => String(n).padStart(2, '0');
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const esc = v => String(v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  /* ============================================================
+     图标矢量绘制（64 × 64，每个图形自带底板与唯一渐变 id）
+     ============================================================ */
+  function iconArt(kind, uid) {
+    const u = `${kind}-${uid}`;
+    switch (kind) {
+      case 'recycle':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bin-${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F8FBFF" stop-opacity=".94"/><stop offset="1" stop-color="#BED5E8" stop-opacity=".62"/></linearGradient></defs>
+          <path d="M17 21h30l-3.2 31.2a5 5 0 0 1-5 4.8H25.2a5 5 0 0 1-5-4.8z" fill="url(#bin-${u})" stroke="#fff" stroke-opacity=".74" stroke-width="1.6"/>
+          <rect x="16" y="16.5" width="32" height="8" rx="4" fill="#F3F8FF" fill-opacity=".92" stroke="#fff" stroke-opacity=".86" stroke-width="1.4"/>
+          <path d="M26.5 10.5h11" stroke="#E8F3FF" stroke-width="3.2" stroke-linecap="round"/>
+          <g fill="none" stroke="#1668E3" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M25.4 39.4a7.1 7.1 0 0 1 12-3.2"/><path d="M37.8 33.4l.1 4.2-4.1-.5"/>
+            <path d="M38.6 40.6a7.1 7.1 0 0 1-12 3.2"/><path d="M26.2 46.6l-.1-4.2 4.1.5"/>
+          </g></svg>`;
+      case 'doubao':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bg-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F9DFF"/><stop offset="1" stop-color="#1259F0"/></linearGradient></defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg-${u})"/><rect x="4.5" y="4.5" width="55" height="55" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".2"/>
+          <path d="M16.5 33.6c0-9.6 6.6-17.2 16.8-17.2 9.4 0 14.6 5.2 14.6 12.3 0 9.8-7.3 16-17.5 16-7.9 0-13.9-3.5-13.9-11.1z" fill="#fff"/>
+          <ellipse cx="27.3" cy="31.2" rx="2.1" ry="2.7" fill="#1E63E9"/><ellipse cx="37.9" cy="31.2" rx="2.1" ry="2.7" fill="#1E63E9"/>
+          <path d="M29.4 38c1.6 1.8 4.5 1.8 6.1 0" stroke="#1E63E9" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`;
+      case 'vscode':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="vs-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3DA5F5"/><stop offset="1" stop-color="#0B72CC"/></linearGradient></defs>
+          <path d="M45.5 9.5 56 14.2v35.6l-10.5 4.7L13 31.2V27l6-4.5 26.5 20z" fill="url(#vs-${u})"/>
+          <path d="M45.5 9.5v45L13 31.2V27z" fill="#fff" fill-opacity=".16"/>
+          <path d="M13 27l6 4.5V22.5z" fill="#0B6BC2" fill-opacity=".82"/>
+          <path d="M45.5 9.5 56 14.2 32 31.6z" fill="#7DC4FF" fill-opacity=".24"/></svg>`;
+      case 'qoder':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bg-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#242A3C"/><stop offset="1" stop-color="#11131C"/></linearGradient><linearGradient id="q-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B8FBFF"/><stop offset="1" stop-color="#36C8FF"/></linearGradient></defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg-${u})"/><rect x="4.5" y="4.5" width="55" height="55" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".12"/>
+          <circle cx="30.5" cy="30.5" r="12.8" fill="none" stroke="url(#q-${u})" stroke-width="4.2"/>
+          <path d="M37.8 37.8 47.5 47.5" stroke="#C9FF55" stroke-width="4.2" stroke-linecap="round"/>
+          <circle cx="30.5" cy="30.5" r="3.2" fill="#C9FF55"/></svg>`;
+      case 'wechat':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bg-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4BE273"/><stop offset="1" stop-color="#13AE49"/></linearGradient></defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg-${u})"/><rect x="4.5" y="4.5" width="55" height="55" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".2"/>
+          <path d="M11.5 28.5c0-7 7-12.3 15.2-12.3s15.2 5.3 15.2 12.3-7 12.3-15.2 12.3c-2 0-3.9-.3-5.7-.8l-6.8 3.1 1.6-5.5c-2.6-2.2-4.3-5.3-4.3-9.1z" fill="#fff"/>
+          <ellipse cx="21.5" cy="26.6" rx="2" ry="2.5" fill="#18B14A"/><ellipse cx="32" cy="26.6" rx="2" ry="2.5" fill="#18B14A"/>
+          <path d="M32.5 37.2c0-5.6 5.6-9.8 12.4-9.8s12.4 4.2 12.4 9.8-5.6 9.8-12.4 9.8c-1.7 0-3.3-.2-4.8-.7l-5.2 2.5 1.2-4.4c-2.2-1.8-3.6-4.3-3.6-7.2z" fill="#fff" fill-opacity=".88"/>
+          <circle cx="40.4" cy="36" r="1.5" fill="#18B14A"/><circle cx="48.4" cy="36" r="1.5" fill="#18B14A"/></svg>`;
+      case 'feishu':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bg-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#37C3FF"/><stop offset="1" stop-color="#1670F5"/></linearGradient></defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg-${u})"/><rect x="4.5" y="4.5" width="55" height="55" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".2"/>
+          <path d="M15 34.6 49.5 14.5l-9.8 34.8-7.9-10.6z" fill="#fff"/>
+          <path d="M31.8 38.7 49.5 14.5 15 34.6l12.6 1.1z" fill="#E8F3FF" fill-opacity=".9"/>
+          <path d="M31.8 38.7 39.7 49.3 49.5 14.5z" fill="#BBDCFF" fill-opacity=".92"/></svg>`;
+      case 'chrome':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="cc-${u}"><circle cx="32" cy="32" r="24"/></clipPath></defs>
+          <g clip-path="url(#cc-${u})"><circle cx="32" cy="32" r="24" fill="#FBBC05"/>
+            <g transform="rotate(-30 32 32)">
+              <path d="M32 32 32 8A24 24 0 0 1 52.8 44Z" fill="#EA4335"/>
+              <path d="M32 32 52.8 44A24 24 0 0 1 11.2 44Z" fill="#FBBC05"/>
+              <path d="M32 32 11.2 44A24 24 0 0 1 32 8Z" fill="#34A853"/>
+            </g>
+          </g>
+          <circle cx="32" cy="32" r="24" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.4"/>
+          <circle cx="32" cy="32" r="12.2" fill="#fff"/>
+          <circle cx="32" cy="32" r="9.8" fill="#4285F4"/>
+          <path d="M24.5 28.5a9.8 9.8 0 0 1 14-3.2" fill="none" stroke="#8AB4F8" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+      case 'figma':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bg-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2B2B31"/><stop offset="1" stop-color="#141417"/></linearGradient></defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg-${u})"/><rect x="4.5" y="4.5" width="55" height="55" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".12"/>
+          <g transform="translate(20 12)">
+            <path d="M0 8a8 8 0 0 1 8-8h6v16H8a8 8 0 0 1-8-8z" fill="#F24E1E"/>
+            <circle cx="22" cy="8" r="8" fill="#FF7262"/>
+            <path d="M0 24a8 8 0 0 1 8-8h6v16H8a8 8 0 0 1-8-8z" fill="#A259FF"/>
+            <circle cx="22" cy="24" r="8" fill="#1ABCFE"/>
+            <path d="M0 40a8 8 0 0 1 8-8h6v8a8 8 0 1 1-14 0z" fill="#0ACF83"/>
+          </g></svg>`;
+      case 'jianying':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bg-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#232329"/><stop offset="1" stop-color="#09090C"/></linearGradient></defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg-${u})"/><rect x="4.5" y="4.5" width="55" height="55" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+          <path d="M17 21h10.5L46 44H35z" fill="#fff"/>
+          <path d="M17 43h10.5L46 20H35z" fill="#fff" fill-opacity=".78"/>
+          <circle cx="45" cy="32" r="3.2" fill="#FF4D5A"/></svg>`;
+      case 'steam':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bg-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2F6D94"/><stop offset="1" stop-color="#142C41"/></linearGradient></defs>
+          <circle cx="32" cy="32" r="26" fill="url(#bg-${u})"/><circle cx="32" cy="32" r="25.4" fill="none" stroke="#fff" stroke-opacity=".2"/>
+          <circle cx="32" cy="32" r="14.5" fill="none" stroke="#fff" stroke-width="4.8" fill-opacity=".96"/>
+          <circle cx="22.4" cy="39.6" r="5.7" fill="#fff"/>
+          <path d="M25.4 38.3 41.4 25.2" stroke="#fff" stroke-width="4.8" stroke-linecap="round"/>
+          <circle cx="42.8" cy="24" r="4.7" fill="#fff"/></svg>`;
+      case 'workbuddy':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bg-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#28D6BC"/><stop offset="1" stop-color="#0B8F82"/></linearGradient></defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg-${u})"/><rect x="4.5" y="4.5" width="55" height="55" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".2"/>
+          <path d="M32 19v-5.5" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="12" r="2.7" fill="#FFE08A"/>
+          <rect x="16.5" y="19" width="31" height="28" rx="11.5" fill="#fff"/>
+          <circle cx="26.4" cy="31.8" r="2.6" fill="#0B9C8D"/><circle cx="37.6" cy="31.8" r="2.6" fill="#0B9C8D"/>
+          <path d="M28.4 37.8c2.1 2.1 5.1 2.1 7.2 0" stroke="#0B9C8D" stroke-width="2.3" fill="none" stroke-linecap="round"/>
+          <circle cx="20.5" cy="36" r="2.2" fill="#FFB6A6" fill-opacity=".8"/><circle cx="43.5" cy="36" r="2.2" fill="#FFB6A6" fill-opacity=".8"/></svg>`;
+      case 'deepseek':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bg-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCE8FF"/></linearGradient></defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg-${u})"/><rect x="4.5" y="4.5" width="55" height="55" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".85"/>
+          <path d="M11.5 34.6c6.3-10.4 18.6-12.4 26.8-6.2 4.1-2.1 7.3-5.2 10.4-9.4 1.5 6.7-.9 12.3-6.2 15.7 3.5 4.7 8 6.7 13.4 6.5-7 6.6-16.5 6.5-23.7 1.5-8.6 2.3-17.6-1.4-20.7-8.1z" fill="#2548E8"/>
+          <circle cx="25.2" cy="30.6" r="2" fill="#fff"/>
+          <path d="M17.6 38.6c3.1 2.1 6.2 2.9 9.3 2.5" stroke="#9DB7FF" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>`;
+      case 'projects':
+        return folderArt(u, ['#FFD866', '#F3A31C'], '#DE9617');
+      case 'assets':
+        return folderArt(u, ['#FF9CAA', '#F25870'], '#D84964');
+      case 'downloads':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true">${folderBody(u, ['#78CEFF', '#2E92F5'], '#1E7ADD')}
+          <circle cx="45.5" cy="45" r="10.5" fill="#fff"/><circle cx="45.5" cy="45" r="10.5" fill="none" stroke="#1E7ADD" stroke-opacity=".16"/>
+          <path d="M45.5 38.6v11.8M40.6 46.2l4.9 4.9 4.9-4.9" fill="none" stroke="#247FE1" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      case 'weekly':
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="pg-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E3ECFF"/></linearGradient><linearGradient id="wb-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4D95FF"/><stop offset="1" stop-color="#1E5FE0"/></linearGradient></defs>
+          <path d="M15 9c0-1.7 1.3-3 3-3h21l12 12v34c0 1.7-1.3 3-3 3H18c-1.7 0-3-1.3-3-3z" fill="url(#pg-${u})" stroke="#fff" stroke-opacity=".8" stroke-width="1.4"/>
+          <path d="M39 6v9.5c0 1.4 1.1 2.5 2.5 2.5H51z" fill="#B8CFFF"/>
+          <rect x="22" y="25" width="22" height="3" rx="1.5" fill="#8FA9D8"/><rect x="22" y="32" width="22" height="3" rx="1.5" fill="#A9BEE2"/><rect x="22" y="39" width="14" height="3" rx="1.5" fill="#A9BEE2"/>
+          <rect x="8" y="38" width="24" height="21" rx="5" fill="url(#wb-${u})"/><rect x="8" y="38" width="24" height="21" rx="5" fill="none" stroke="#fff" stroke-opacity=".35"/>
+          <path d="M12.5 44 15.4 53 18 46.6 20.6 53 23.5 44" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      default:
+        return `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="8" width="48" height="48" rx="12" fill="#334"/></svg>`;
+    }
+  }
+
+  function folderBody(u, front, tab) {
+    return `<defs><linearGradient id="front-${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${front[0]}"/><stop offset="1" stop-color="${front[1]}"/></linearGradient></defs>
+      <path d="M8 17.5C8 14.5 10.5 12 13.5 12h13.2c1.4 0 2.8.6 3.8 1.7l3.3 3.8h16.7c3 0 5.5 2.5 5.5 5.5v5H8z" fill="${tab}"/>
+      <path d="M7.4 25h49.2c2.4 0 4.2 2.2 3.8 4.6l-2.6 17.6c-.4 2.8-2.8 4.8-5.6 4.8H14.8c-2.8 0-5.2-2-5.6-4.8L6.6 29.6C6.2 27.2 7 25 9.4 25z" fill="url(#front-${u})"/>
+      <path d="M11.2 28.2h41.6" stroke="#fff" stroke-opacity=".36" stroke-width="1.5" stroke-linecap="round"/>`;
+  }
+  function folderArt(u, front, tab) {
+    return `<svg viewBox="0 0 64 64" aria-hidden="true">${folderBody(u, front, tab)}</svg>`;
+  }
+
+  /* ============================================================
+     数据与状态
+     ============================================================ */
+  const ICONS = {
+    recycle:   { name: '回收站', kind: 'recycle', type: '系统', cat: '系统工具' },
+    doubao:    { name: '豆包', kind: 'doubao', type: '应用', cat: '沟通与助手' },
+    vscode:    { name: 'Visual Studio Code', kind: 'vscode', type: '应用', cat: '开发与设计' },
+    qoder:     { name: 'Qoder CN', kind: 'qoder', type: '应用', cat: '开发与设计' },
+    wechat:    { name: '微信', kind: 'wechat', type: '应用', cat: '沟通与助手' },
+    feishu:    { name: '飞书', kind: 'feishu', type: '应用', cat: '沟通与助手' },
+    chrome:    { name: 'Google Chrome', kind: 'chrome', type: '应用', cat: '影音与娱乐' },
+    figma:     { name: 'Figma', kind: 'figma', type: '应用', cat: '开发与设计' },
+    jianying:  { name: '剪映专业版', kind: 'jianying', type: '应用', cat: '影音与娱乐' },
+    steam:     { name: 'Steam', kind: 'steam', type: '应用', cat: '影音与娱乐' },
+    workbuddy: { name: 'WorkBuddy', kind: 'workbuddy', type: '应用', cat: '沟通与助手' },
+    deepseek:  { name: 'DeepSeek', kind: 'deepseek', type: '应用', cat: '开发与设计' },
+    projects:  { name: '项目资料', kind: 'projects', type: '文件夹', cat: '文件与资料' },
+    assets:    { name: '设计素材', kind: 'assets', type: '文件夹', cat: '文件与资料' },
+    downloads: { name: '下载', kind: 'downloads', type: '文件夹', cat: '文件与资料' },
+    weekly:    { name: '周报复盘.docx', kind: 'weekly', type: '文档', cat: '文件与资料' }
+  };
+  const INITIAL_ORDER = ['recycle', 'doubao', 'vscode', 'qoder', 'wechat', 'feishu', 'chrome', 'figma', 'jianying', 'steam', 'workbuddy', 'deepseek', 'projects', 'assets', 'downloads', 'weekly'];
+  const TYPE_RANK = { '应用': 0, '文件夹': 1, '文档': 2, '系统': 3 };
+  const DOCK_APPS = ['doubao', 'wechat', 'feishu', 'chrome', 'vscode'];
+  const CATEGORY_ORDER = ['沟通与助手', '开发与设计', '影音与娱乐', '文件与资料', '系统工具'];
+
+const items = INITIAL_ORDER.map((id, i) => ({ id, ...ICONS[id], cell: i, home: i }));
+  const state = {
+    selected: new Set(),
+    ctxTarget: null,
+    justDragged: null,
+    drawerOpen: false,
+    drawerCat: null,
+    settingsOpen: false,
+    ambienceOn: true,
+    labelsOn: true
+  };
+  const byId = id => items.find(it => it.id === id);
+  const iconEl = id => $(`.desk-icon[data-id="${id}"]`, iconLayer);
+
+  /* ============================================================
+     DOM 引用与网格度量
+     ============================================================ */
+  const scene = $('#scene');
+  const desktop = $('#desktop');
+  const iconLayer = $('#iconLayer');
+  const dropSlot = $('#dropSlot');
+  const marqueeEl = $('#marquee');
+  const selectBar = $('#selectBar');
+  const selectCount = $('#selectCount');
+  const selCollectLabel = $('#selCollectLabel');
+  const ctxMenu = $('#ctxMenu');
+  const toastStack = $('#toastStack');
+  const probe = $('#gridProbe');
+  const dockCluster = $('#dockCluster');
+  const dockApps = $('#dockApps');
+  const dockLauncher = $('#dockLauncher');
+  const dockSettings = $('#dockSettings');
+  const appDrawer = $('#appDrawer');
+  const drawerBody = $('#drawerBody');
+  const drawerDetail = $('#drawerDetail');
+  const drawerCount = $('#drawerCount');
+  const drawerFootMeta = $('#drawerFootMeta');
+  const settingsPanel = $('#settingsPanel');
+  let M = { left: 28, top: 108, cellW: 86, cellH: 86 };
+
+  function readMetrics() {
+    const cs = getComputedStyle(probe);
+    return { left: parseFloat(cs.left) || 0, top: parseFloat(cs.top) || 0, cellW: parseFloat(cs.width) || 86, cellH: parseFloat(cs.height) || 86 };
+  }
+  function cellRect(cell) {
+    const col = cell % 2, row = Math.floor(cell / 2);
+    return { x: M.left + col * M.cellW, y: M.top + row * M.cellH, w: M.cellW, h: M.cellH };
+  }
+  function renderPositions() {
+    items.forEach(it => {
+      const el = iconEl(it.id);
+      if (!el) return;
+      const r = cellRect(it.cell);
+      el.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`;
+      el.dataset.x = r.x;
+      el.dataset.y = r.y;
+    });
+  }
+
+  /* ============================================================
+     渲染：桌面图标
+     ============================================================ */
+  function renderIcons() {
+    iconLayer.innerHTML = items.map(it =>
+      `<div class="desk-icon" role="option" aria-selected="false" tabindex="0" data-id="${it.id}" aria-label="${esc(it.name)}，${esc(it.type)}">
+        <span class="icon-tile">${iconArt(it.kind, 'd-' + it.id)}</span>
+        <span class="icon-label-wrap"><span class="icon-label">${esc(it.name)}</span></span>
+      </div>`
+    ).join('');
+    renderPositions();
+  }
+
+  /* ============================================================
+     时钟
+     ============================================================ */
+  const WD_EN = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+  const MO_EN = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  function updateClock() {
+    const now = new Date();
+    const hh = pad2(now.getHours()), mm = pad2(now.getMinutes());
+    $('#clockDay').textContent = WD_EN[now.getDay()];
+    $('#clockDate').textContent = `${pad2(now.getDate())} ${MO_EN[now.getMonth()]} ${now.getFullYear()}`;
+    $('#clockTime').textContent = `${hh}:${mm}`;
+  }
+
+  /* ============================================================
+     Toast
+     ============================================================ */
+  let toastUid = 0;
+  function showToast(text, opts = {}) {
+    while (toastStack.children.length >= 3) toastStack.firstElementChild.remove();
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    const iconHtml = opts.art
+      ? `<span class="toast-ic toast-art">${iconArt(opts.art, 'toast-' + (++toastUid))}</span>`
+      : `<span class="toast-ic"><svg class="ui-ico"><use href="#${opts.icon || 'ui-spark'}"/></svg></span>`;
+    el.innerHTML = `${iconHtml}<span class="toast-msg">${esc(text)}</span>`;
+    toastStack.appendChild(el);
+    const timer = setTimeout(() => {
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 240);
+    }, opts.duration || 2400);
+    return { el, timer };
+  }
+
+  /* ============================================================
+     选择
+     ============================================================ */
+  function updateSelectionUI() {
+    items.forEach(it => {
+      const el = iconEl(it.id);
+      if (!el) return;
+      const on = state.selected.has(it.id);
+      el.classList.toggle('selected', on);
+      el.setAttribute('aria-selected', String(on));
+    });
+    const n = state.selected.size;
+    selectBar.hidden = n === 0;
+    if (n > 0) {
+      selectCount.textContent = `已选 ${n} 个图标`;
+      selCollectLabel.textContent = n === 1 ? '收纳到「项目资料」' : `收纳 ${n} 个图标到「项目资料」`;
+    }
+  }
+  function selectOnly(id) { state.selected = new Set([id]); updateSelectionUI(); }
+  function toggleSelect(id) {
+    if (state.selected.has(id)) state.selected.delete(id); else state.selected.add(id);
+    updateSelectionUI();
+  }
+  function clearSelection() {
+    if (!state.selected.size) return;
+    state.selected = new Set();
+    updateSelectionUI();
+  }
+  function selectAll() {
+    state.selected = new Set(items.map(it => it.id));
+    updateSelectionUI();
+  }
+
+  /* ============================================================
+     拖动、吸附与交换
+     ============================================================ */
+  let drag = null;
+  iconLayer.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.desk-icon');
+    if (!el || e.button !== 0) return;
+    if (e.target.closest('.rename-input')) return;
+    const id = el.dataset.id;
+    closeCtx();
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      toggleSelect(id);
+    } else if (!state.selected.has(id)) {
+      selectOnly(id);
+    } else {
+      updateSelectionUI();
+    }
+    const it = byId(id);
+    drag = {
+      id, el, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
+      baseX: parseFloat(el.dataset.x) || 0, baseY: parseFloat(el.dataset.y) || 0,
+      startCell: it ? it.cell : 0, moved: false, target: it ? it.cell : 0
+    };
+    try { el.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件无捕获目标 */ }
+  });
+
+  window.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      drag.el.classList.add('dragging');
+      iconLayer.classList.add('has-drag');
+    }
+    drag.el.style.transform = `translate3d(${drag.baseX + dx}px, ${drag.baseY + dy}px, 0)`;
+    const cx = drag.baseX + dx + M.cellW / 2, cy = drag.baseY + dy + M.cellH / 2;
+    const col = clamp(Math.round((cx - M.left) / M.cellW - 0.5), 0, 1);
+    const row = clamp(Math.round((cy - M.top) / M.cellH - 0.5), 0, 7);
+    const target = row * 2 + col;
+    drag.target = target;
+    const occupant = items.find(it => it.cell === target && it.id !== drag.id);
+    const swap = target !== drag.startCell && !!occupant;
+    const r = cellRect(target);
+    dropSlot.hidden = false;
+    dropSlot.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`;
+    dropSlot.classList.toggle('is-swap', swap);
+    if (target === drag.startCell) dropSlot.dataset.label = '回到原位';
+    else if (swap) dropSlot.dataset.label = `与「${occupant.name.length > 12 ? occupant.name.slice(0, 12) + '…' : occupant.name}」交换位置`;
+    else dropSlot.dataset.label = '松开以放置到此处';
+  });
+
+  function finishDrag(e) {
+    if (!drag) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== drag.pointerId) return;
+    const d = drag;
+    drag = null;
+    if (!d.moved) return;
+    d.el.classList.remove('dragging');
+    iconLayer.classList.remove('has-drag');
+    dropSlot.hidden = true;
+    dropSlot.classList.remove('is-swap');
+    const moved = byId(d.id);
+    if (moved && d.target !== d.startCell) {
+      const other = items.find(it => it.cell === d.target);
+      moved.cell = d.target;
+      if (other) other.cell = d.startCell;
+    }
+    if (reduceMotion) {
+      items.forEach(it => {
+        const el = iconEl(it.id);
+        if (!el) return;
+        el.style.transition = 'none';
+        requestAnimationFrame(() => { el.style.transition = ''; });
+      });
+    }
+    renderPositions();
+    const targetEl = iconEl(d.id);
+    if (targetEl) targetEl.focus({ preventScroll: true });
+    state.justDragged = d.id;
+    setTimeout(() => { if (state.justDragged === d.id) state.justDragged = null; }, 180);
+  }
+  window.addEventListener('pointerup', finishDrag);
+  window.addEventListener('pointercancel', finishDrag);
+
+  /* ============================================================
+     框选与空白处点击
+     ============================================================ */
+  let marquee = null;
+  desktop.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    if (e.target.closest('.desk-icon') || e.target.closest('.drop-slot')) return;
+    closeCtx();
+    const additive = e.ctrlKey || e.metaKey || e.shiftKey;
+    marquee = { startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, additive, base: additive ? new Set(state.selected) : new Set(), active: false };
+    try { desktop.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+  });
+  window.addEventListener('pointermove', e => {
+    if (!marquee || e.pointerId !== marquee.pointerId) return;
+    const dx = e.clientX - marquee.startX, dy = e.clientY - marquee.startY;
+    if (!marquee.active && Math.hypot(dx, dy) < 4) return;
+    if (!marquee.active) {
+      marquee.active = true;
+      marqueeEl.hidden = false;
+      if (!marquee.additive) state.selected.clear();
+    }
+    const x = Math.min(e.clientX, marquee.startX), y = Math.min(e.clientY, marquee.startY);
+    const w = Math.abs(dx), h = Math.abs(dy);
+    marqueeEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    marqueeEl.style.width = w + 'px';
+    marqueeEl.style.height = h + 'px';
+    const sel = new Set(marquee.base);
+    for (const it of items) {
+      const r = cellRect(it.cell);
+      if (r.x < x + w && r.x + r.w > x && r.y < y + h && r.y + r.h > y) sel.add(it.id);
+    }
+    state.selected = sel;
+    updateSelectionUI();
+  });
+  function endMarquee(e) {
+    if (!marquee) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== marquee.pointerId) return;
+    const m = marquee;
+    marquee = null;
+    marqueeEl.hidden = true;
+    if (!m.active) {
+      if (!m.additive) clearSelection();
+    } else {
+      updateSelectionUI();
+    }
+  }
+  window.addEventListener('pointerup', endMarquee);
+  window.addEventListener('pointercancel', endMarquee);
+
+  /* ============================================================
+     打开 / 重命名
+     ============================================================ */
+  function openIcon(id) {
+    const it = byId(id);
+    if (!it) return;
+    selectOnly(id);
+    let msg;
+    if (it.id === 'recycle') msg = '回收站为空 · 桌面很干净';
+    else if (it.id === 'projects') msg = '正在打开「项目资料」· 5 个项目（演示）';
+    else if (it.id === 'assets') msg = '正在打开「设计素材」· 128 个项目（演示）';
+    else if (it.id === 'downloads') msg = '正在打开「下载」· 12 个项目（演示）';
+    else if (it.type === '文件夹') msg = `正在打开文件夹「${it.name}」（演示）`;
+    else if (it.type === '文档') msg = `正在用 Word 打开「${it.name}」（演示）`;
+    else msg = `正在启动「${it.name}」…（演示，不会打开真实应用）`;
+    showToast(msg, { art: it.kind, duration: 2400 });
+  }
+
+  function renderIconLabel(id) {
+    const it = byId(id);
+    const el = iconEl(id);
+    if (!it || !el) return;
+    const wrap = el.querySelector('.icon-label-wrap');
+    wrap.innerHTML = `<span class="icon-label">${esc(it.name)}</span>`;
+    el.setAttribute('aria-label', `${it.name}，${it.type}`);
+  }
+
+  function startRename(id) {
+    const it = byId(id);
+    const el = iconEl(id);
+    if (!it || !el) return;
+    const wrap = el.querySelector('.icon-label-wrap');
+    if (!wrap || wrap.querySelector('.rename-input')) return;
+    selectOnly(id);
+    closeCtx();
+    el.classList.add('renaming');
+    const oldName = it.name;
+    wrap.innerHTML = `<input class="rename-input" type="text" maxlength="28" value="${esc(oldName)}" aria-label="重命名 ${esc(oldName)}" spellcheck="false">`;
+    const input = wrap.querySelector('.rename-input');
+    let done = false;
+    const finish = commit => {
+      if (done) return;
+      done = true;
+      const val = input.value.trim();
+      if (commit && val) it.name = val;
+      el.classList.remove('renaming');
+      renderIconLabel(id);
+      if (commit && val && val !== oldName) showToast(`已重命名为「${val}」`, { icon: 'ui-rename', duration: 2000 });
+      el.focus({ preventScroll: true });
+    };
+    input.addEventListener('keydown', ev => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('pointerdown', ev => ev.stopPropagation());
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+
+  /* ============================================================
+     整理、分组、刷新、收纳
+     ============================================================ */
+  function isDefaultOrder() {
+    return items.every(it => it.cell === it.home);
+  }
+  function arrangeAll() {
+    closeCtx();
+    const same = isDefaultOrder() && items.every(it => it.id === INITIAL_ORDER[it.cell]);
+    if (same) {
+      showToast('桌面图标已按网格对齐', { icon: 'ui-grid', duration: 2000 });
+      desktop.classList.remove('refreshing');
+      void desktop.offsetWidth;
+      desktop.classList.add('refreshing');
+      setTimeout(() => desktop.classList.remove('refreshing'), 480);
+      return;
+    }
+    items.forEach(it => { it.cell = INITIAL_ORDER.indexOf(it.id); });
+    renderPositions();
+    clearSelection();
+    showToast('已整理桌面图标 · 16 个图标回到标准网格', { icon: 'ui-spark', duration: 2400 });
+  }
+  function groupByType() {
+    closeCtx();
+    const sorted = [...items].sort((a, b) => (TYPE_RANK[a.type] - TYPE_RANK[b.type]) || (INITIAL_ORDER.indexOf(a.id) - INITIAL_ORDER.indexOf(b.id)));
+    sorted.forEach((it, i) => { it.cell = i; });
+    renderPositions();
+    clearSelection();
+    showToast('已按类型自动分组：应用 11 · 文件夹 3 · 文档 1 · 系统 1', { icon: 'ui-spark', duration: 2800 });
+  }
+  function refreshDesktop() {
+    closeCtx();
+    desktop.classList.remove('refreshing');
+    void desktop.offsetWidth;
+    desktop.classList.add('refreshing');
+    setTimeout(() => desktop.classList.remove('refreshing'), 480);
+    showToast('桌面已刷新', { icon: 'ui-refresh', duration: 1800 });
+  }
+  function collectSelected() {
+    const n = state.selected.size;
+    if (!n) return;
+    const one = n === 1 ? byId([...state.selected][0]) : null;
+    showToast(one ? `已将「${one.name}」收纳到「项目资料」（演示）` : `已将 ${n} 个图标收纳到「项目资料」（演示）`, { icon: 'ui-folder', duration: 2600 });
+    clearSelection();
+  }
+
+  /* ============================================================
+     顶部图标栏：常用应用、分类下拉、嵌套详情、设置浮层
+     ============================================================ */
+  function buildCategories() {
+    const map = new Map();
+    items.forEach(it => {
+      const cat = it.cat || '其他';
+      if (!map.has(cat)) map.set(cat, []);
+      map.get(cat).push(it);
+    });
+    const rank = name => { const i = CATEGORY_ORDER.indexOf(name); return i < 0 ? 99 : i; };
+    return [...map.entries()]
+      .map(([name, list]) => ({ name, items: list }))
+      .sort((a, b) => (rank(a.name) - rank(b.name)) || a.name.localeCompare(b.name, 'zh-Hans-CN'));
+  }
+
+  function renderDockApps() {
+    dockApps.innerHTML = DOCK_APPS.map(id => {
+      const it = byId(id);
+      if (!it) return '';
+      return `<button class="dock-app" type="button" data-dock-app="${it.id}" aria-label="打开 ${esc(it.name)}" title="${esc(it.name)}"><span class="mini-art">${iconArt(it.kind, 'dock-' + it.id)}</span></button>`;
+    }).join('');
+  }
+
+  function renderDrawer() {
+    const cats = buildCategories();
+    drawerCount.textContent = `${items.length} 个图标 · ${cats.length} 类自动分类`;
+    drawerFootMeta.textContent = `共 ${cats.length} 类 · 自动归类`;
+    drawerBody.innerHTML = cats.map(cat => {
+      const preview = cat.items.slice(0, 4);
+      const shape = preview.length === 1 ? ' is-single' : preview.length === 3 ? ' is-triple' : '';
+      return `<button class="cat-card" type="button" data-cat="${esc(cat.name)}" aria-label="${esc(cat.name)}，${cat.items.length} 个图标">
+        <span class="cat-preview${shape}">${preview.map(it => `<span class="cat-mini">${iconArt(it.kind, 'prev-' + it.id)}</span>`).join('')}</span>
+        <span class="cat-name"><span>${esc(cat.name)}</span><em>${cat.items.length}</em></span>
+      </button>`;
+    }).join('');
+  }
+
+  function renderDetail(catName) {
+    const cat = buildCategories().find(c => c.name === catName);
+    if (!cat) return false;
+    const groups = new Map();
+    cat.items.forEach(it => {
+      if (!groups.has(it.type)) groups.set(it.type, []);
+      groups.get(it.type).push(it);
+    });
+    const grouped = groups.size > 1;
+    const renderItem = it => `<button class="detail-item" type="button" data-detail-id="${it.id}" aria-label="定位 ${esc(it.name)}"><span class="detail-art">${iconArt(it.kind, 'detail-' + it.id)}</span><span class="detail-label">${esc(it.name)}</span></button>`;
+    const body = [...groups.entries()].map(([type, list]) => `<section class="detail-group">${grouped ? `<div class="detail-group-title">${esc(type)} · ${list.length}</div>` : ''}<div class="detail-grid">${list.map(renderItem).join('')}</div></section>`).join('');
+    drawerDetail.innerHTML = `<div class="detail-head">
+        <button class="detail-back" id="detailBack" type="button"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>返回分类</button>
+        <h3 class="detail-title">${esc(cat.name)}</h3>
+        <span class="detail-meta">${cat.items.length} 个图标${grouped ? ` · ${groups.size} 组` : ''}</span>
+      </div>
+      <div class="detail-scroll">${body}</div>`;
+    return true;
+  }
+
+  function openDrawer() {
+    if (state.drawerOpen) return;
+    closeSettings();
+    closeCtx();
+    state.drawerOpen = true;
+    state.drawerCat = null;
+    renderDrawer();
+    appDrawer.classList.remove('is-nested');
+    drawerDetail.hidden = true;
+    drawerDetail.innerHTML = '';
+    appDrawer.hidden = false;
+    dockLauncher.classList.add('is-open');
+    dockLauncher.setAttribute('aria-expanded', 'true');
+  }
+  function closeDrawer() {
+    if (!state.drawerOpen) return;
+    state.drawerOpen = false;
+    state.drawerCat = null;
+    appDrawer.hidden = true;
+    appDrawer.classList.remove('is-nested');
+    drawerDetail.hidden = true;
+    drawerDetail.innerHTML = '';
+    dockLauncher.classList.remove('is-open');
+    dockLauncher.setAttribute('aria-expanded', 'false');
+  }
+  function openDetail(catName) {
+    if (!renderDetail(catName)) return;
+    state.drawerCat = catName;
+    appDrawer.classList.add('is-nested');
+    drawerDetail.hidden = false;
+  }
+  function closeDetail() {
+    if (drawerDetail.hidden) return;
+    state.drawerCat = null;
+    appDrawer.classList.remove('is-nested');
+    drawerDetail.hidden = true;
+    drawerDetail.innerHTML = '';
+  }
+  function openSettings() {
+    if (state.settingsOpen) return;
+    closeDrawer();
+    closeCtx();
+    state.settingsOpen = true;
+    settingsPanel.hidden = false;
+    dockSettings.classList.add('is-open');
+    dockSettings.setAttribute('aria-expanded', 'true');
+  }
+  function closeSettings() {
+    if (!state.settingsOpen) return;
+    state.settingsOpen = false;
+    settingsPanel.hidden = true;
+    dockSettings.classList.remove('is-open');
+    dockSettings.setAttribute('aria-expanded', 'false');
+  }
+  function launchFromDock(id, btn) {
+    closeDrawer();
+    closeSettings();
+    closeCtx();
+    if (btn) {
+      btn.classList.remove('is-launching');
+      void btn.offsetWidth;
+      btn.classList.add('is-launching');
+      setTimeout(() => btn.classList.remove('is-launching'), 440);
+    }
+    openIcon(id);
+  }
+  function locateFromDrawer(id) {
+    const it = byId(id);
+    if (!it) return;
+    closeDrawer();
+    selectOnly(id);
+    showToast(`已在桌面定位并选中「${it.name}」`, { art: it.kind, duration: 2200 });
+  }
+  function toggleAmbience(btn) {
+    state.ambienceOn = !state.ambienceOn;
+    btn.classList.toggle('is-on', state.ambienceOn);
+    btn.setAttribute('aria-checked', String(state.ambienceOn));
+    scene.classList.toggle('ambience-off', !state.ambienceOn);
+    showToast(state.ambienceOn ? '已开启桌面氛围动效' : '已暂停桌面氛围动效', { icon: 'ui-spark', duration: 1900 });
+  }
+  function toggleLabels(btn) {
+    state.labelsOn = !state.labelsOn;
+    btn.classList.toggle('is-on', state.labelsOn);
+    btn.setAttribute('aria-checked', String(state.labelsOn));
+    scene.classList.toggle('labels-hidden', !state.labelsOn);
+    showToast(state.labelsOn ? '已显示图标名称标签' : '已隐藏图标名称标签 · 悬停或选中时显示', { icon: 'ui-rename', duration: 2200 });
+  }
+
+  /* ============================================================
+     右键菜单
+     ============================================================ */
+  function openCtx(x, y, targetId) {
+    closeDrawer();
+    closeSettings();
+    state.ctxTarget = targetId || null;
+    const it = targetId ? byId(targetId) : null;
+    const item = (action, icon, label, kbd) =>
+      `<button class="ctx-item" type="button" role="menuitem" data-ctx="${action}"><svg class="ui-ico"><use href="#${icon}"/></svg><span>${label}</span>${kbd ? `<kbd>${kbd}</kbd>` : ''}</button>`;
+    let html = '';
+    if (it) {
+      html += `<div class="ctx-head"><span>图标</span><b>${esc(it.name)}</b></div>`;
+      html += item('open', 'ui-open', '打开');
+      html += item('rename', 'ui-rename', '重命名', 'F2');
+      html += item('collect', 'ui-folder', '收纳到「项目资料」');
+      html += '<div class="ctx-sep" role="separator"></div>';
+      html += item('arrange', 'ui-grid', '整理桌面图标');
+      html += item('refresh', 'ui-refresh', '刷新桌面');
+    } else {
+      html += `<div class="ctx-head"><span>桌面</span><b>16 个图标</b></div>`;
+      html += item('arrange', 'ui-grid', '整理桌面图标');
+      html += item('group', 'ui-spark', '按类型自动分组');
+      html += item('refresh', 'ui-refresh', '刷新桌面');
+      html += '<div class="ctx-sep" role="separator"></div>';
+      html += item('settings', 'ui-settings', '桌面图标设置');
+    }
+    ctxMenu.innerHTML = html;
+    ctxMenu.hidden = false;
+    ctxMenu.style.left = '0px';
+    ctxMenu.style.top = '0px';
+    const rect = ctxMenu.getBoundingClientRect();
+    const left = clamp(x, 8, Math.max(8, window.innerWidth - rect.width - 8));
+    const top = clamp(y, 8, Math.max(8, window.innerHeight - rect.height - 8));
+    ctxMenu.style.left = left + 'px';
+    ctxMenu.style.top = top + 'px';
+  }
+  function closeCtx() {
+    if (ctxMenu.hidden) return;
+    ctxMenu.hidden = true;
+    state.ctxTarget = null;
+  }
+  document.addEventListener('contextmenu', e => {
+    if (e.target.closest('input, .rename-input')) return;
+    e.preventDefault();
+    const icon = e.target.closest('.desk-icon');
+    if (icon) {
+      const id = icon.dataset.id;
+      if (!state.selected.has(id)) selectOnly(id);
+      openCtx(e.clientX, e.clientY, id);
+    } else {
+      openCtx(e.clientX, e.clientY, null);
+    }
+  });
+  ctxMenu.addEventListener('click', e => {
+    const btn = e.target.closest('[data-ctx]');
+    if (!btn) return;
+    const action = btn.dataset.ctx;
+    const targetId = state.ctxTarget;
+    closeCtx();
+    if (action === 'open' && targetId) openIcon(targetId);
+    else if (action === 'rename' && targetId) startRename(targetId);
+    else if (action === 'collect') collectSelected();
+    else if (action === 'arrange') arrangeAll();
+    else if (action === 'group') groupByType();
+    else if (action === 'refresh') refreshDesktop();
+    else if (action === 'settings') openSettings();
+  });
+
+  /* ============================================================
+     双击 / 键盘
+     ============================================================ */
+  desktop.addEventListener('dblclick', e => {
+    const icon = e.target.closest('.desk-icon');
+    if (!icon) return;
+    if (state.justDragged === icon.dataset.id) return;
+    if (e.target.closest('.rename-input')) return;
+    openIcon(icon.dataset.id);
+  });
+  desktop.addEventListener('keydown', e => {
+    const el = e.target.closest('.desk-icon');
+    if (!el || e.target.closest('.rename-input')) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openIcon(el.dataset.id);
+    } else if (e.key === 'F2') {
+      e.preventDefault();
+      startRename(el.dataset.id);
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    const t = e.target;
+    const typing = t && t.matches && t.matches('input, textarea, select, [contenteditable="true"]');
+    if (e.key === 'Escape') {
+      if (!drawerDetail.hidden) { closeDetail(); return; }
+      if (state.drawerOpen) { closeDrawer(); return; }
+      if (state.settingsOpen) { closeSettings(); return; }
+      if (!ctxMenu.hidden) { closeCtx(); return; }
+      if (typing) return;
+      if (document.activeElement && document.activeElement.classList.contains('desk-icon')) { document.activeElement.blur(); return; }
+      clearSelection();
+      return;
+    }
+    if (typing) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      if (document.activeElement && document.activeElement.matches('input')) return;
+      e.preventDefault();
+      selectAll();
+      return;
+    }
+    if (e.key === 'F2' && state.selected.size === 1) {
+      e.preventDefault();
+      startRename([...state.selected][0]);
+    }
+  });
+
+  /* 点击外部关闭浮层 */
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('#ctxMenu')) closeCtx();
+    if (!e.target.closest('#dockCluster')) { closeDrawer(); closeSettings(); }
+  }, true);
+
+  /* ============================================================
+     选择动作条、顶部图标栏与浮层
+     ============================================================ */
+  selectBar.addEventListener('click', e => {
+    const btn = e.target.closest('[data-sel-action]');
+    if (!btn) return;
+    if (btn.dataset.selAction === 'clear') clearSelection();
+    else if (btn.dataset.selAction === 'collect') collectSelected();
+  });
+
+  /* 顶部图标栏：左端分类、中间常用应用、右端设置 */
+  dockLauncher.addEventListener('click', () => {
+    if (state.drawerOpen) closeDrawer(); else openDrawer();
+  });
+  dockSettings.addEventListener('click', () => {
+    if (state.settingsOpen) closeSettings(); else openSettings();
+  });
+  dockApps.addEventListener('click', e => {
+    const btn = e.target.closest('[data-dock-app]');
+    if (btn) launchFromDock(btn.dataset.dockApp, btn);
+  });
+  drawerBody.addEventListener('click', e => {
+    const card = e.target.closest('[data-cat]');
+    if (card) openDetail(card.dataset.cat);
+  });
+  drawerDetail.addEventListener('click', e => {
+    if (e.target.closest('#detailBack')) { closeDetail(); return; }
+    const item = e.target.closest('[data-detail-id]');
+    if (item) locateFromDrawer(item.dataset.detailId);
+  });
+  $('#settingsClose').addEventListener('click', closeSettings);
+  $('#toggleAmbience').addEventListener('click', e => toggleAmbience(e.currentTarget));
+  $('#toggleLabels').addEventListener('click', e => toggleLabels(e.currentTarget));
+  $('#barOrganize').addEventListener('click', () => { closeSettings(); arrangeAll(); });
+  $('#settingsGroup').addEventListener('click', () => { closeSettings(); groupByType(); });
+
+  /* ============================================================
+     视口变化 / 初始化
+     ============================================================ */
+  function onResize() {
+    if (drag) { finishDrag(); }
+    M = readMetrics();
+    renderPositions();
+  }
+  window.addEventListener('resize', onResize);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
+
+  function init() {
+    M = readMetrics();
+    renderIcons();
+    renderDockApps();
+    renderDrawer();
+    updateClock();
+    setInterval(updateClock, 1000);
+    updateSelectionUI();
+  }
+  init();
+})();
+</script>
+</body>
+</html>

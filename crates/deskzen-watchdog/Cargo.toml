@@ -1,0 +1,13 @@
+[package]
+name = "deskzen-watchdog"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Shows Explorer's desktop icons again when DeskZen exits without doing it."
+
+[[bin]]
+name = "deskzen-watchdog"
+path = "src/main.rs"
+
+[dependencies]
+dz-shell = { workspace = true }

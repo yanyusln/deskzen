@@ -1,0 +1,11 @@
+{
+  "name": "deskzen-ui-design",
+  "version": "2.3.0",
+  "private": true,
+  "description": "DeskZen 桌面图标管理 · 模拟桌面 UI 设计稿 v2.3.0（顶部图标栏与自动分类）与绑定设计说明",
+  "type": "module",
+  "scripts": {
+    "sync:doc": "node tools/design-doc.mjs sync",
+    "check:doc": "node tools/design-doc.mjs check"
+  }
+}

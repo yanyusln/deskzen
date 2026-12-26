@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DeskZen",
+  "version": "0.1.0",
+  "identifier": "io.deskzen.desktop",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "DeskZen",
+    "icon": ["icons/icon.ico"],
+    "copyright": "Copyright © 2026 DeskZen",
+    "category": "Utility",
+    "shortDescription": "Windows desktop icon manager",
+    "longDescription": "DeskZen replaces the Windows desktop icon layer with a transparent, always-on-top icon bar, an offline auto-classification drawer and preserved icon layouts.",
+    "externalBin": ["binaries/deskzen-watchdog"],
+    "windows": {
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "http://timestamp.digicert.com",
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["SimpChinese", "English"],
+        "displayLanguageSelector": true,
+        "installerHooks": "./windows/hooks.nsh"
+      }
+    }
+  }
+}

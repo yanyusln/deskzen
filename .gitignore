@@ -1,0 +1,30 @@
+# Rust / Cargo build output
+/target/
+**/*.rs.bk
+
+# Node / Vite frontend build output
+/node_modules/
+/dist/
+*.tsbuildinfo
+
+# Tauri generated schemas and local sidecar binaries
+/src-tauri/gen/schemas/
+/src-tauri/binaries/*.exe
+*.pdb
+
+# Local runtime state, logs and assistant project data
+*.log
+/logs/
+/.workbuddy/
+/memory/
+/watchdog.flag
+layout.json
+settings.json
+category-rules.json
+
+# Editor and OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

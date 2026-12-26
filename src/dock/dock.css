@@ -1,0 +1,843 @@
+/* Top icon bar.
+   The Win32 dock window stays at a fixed capsule-sized rect during the hover morph (only
+   discrete panel/drawer states resize it), anchored in the desktop band below normal windows.
+   Inside it one SVG path is the "cloth": at rest a small arch hanging from the top edge with
+   a hollow light-flow ring under it; on hover/click the SAME path morphs into a rounded
+   rectangle wrapping the icon bar on a single requestAnimationFrame clock. */
+
+.dock-hit {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* ---- one cloth, two shapes ----
+   Both paths share the exact command sequence M,C,C,C,C,Z so Chromium can interpolate `d`.
+   Resting: pinned to y=0, a bell bulging down to y=42 at the centre.
+   Expanded: a 372x52 rounded rectangle from y=12 to y=64. */
+.capsule-cloth {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  /* Fixed 372x72 viewBox; the resting arch is drawn in the upper part of that box.
+     CSS sizes the element to the visible shape so hit regions stay simple. */
+  width: 240px;
+  height: 44px;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.34));
+}
+
+/* The SVG's width/height are driven inline from `morph` (see Dock.svelte), so the cloth box
+   grows at the same cubic pace as the Win32 window rect and the path morph. No CSS jump here. */
+
+.capsule-cloth path {
+  /* `d` is driven by requestAnimationFrame in Dock.svelte; interpolation is provable. */
+  transition: none;
+}
+
+.cloth-body {
+  /* No gradient: a flat dark cloth. Opacity still eases in as it morphs open. */
+  fill: rgba(10, 16, 15, 0.86);
+  opacity: calc(0.5 + 0.5 * var(--morph, 0));
+}
+
+.cloth-sheen {
+  fill: none;
+  stroke: url(#clothEdge);
+  stroke-width: 1.4;
+  opacity: calc(1 - 0.7 * var(--morph, 0));
+}
+
+/* ---- resting ring: tight to the top edge, hollow, with a light flow on its rim ---- */
+.peek-ring {
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  transform: translateX(-50%);
+  transition: opacity 0.24s var(--ease-out), transform 0.32s var(--ease-spring), filter 0.3s;
+  pointer-events: none;
+}
+
+.peek-ring svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ring-track {
+  fill: none;
+  /* Always fully present: no fade-out in the breathing cycle. */
+  stroke: rgba(255, 248, 235, 0.42);
+  stroke-width: 1.3;
+}
+
+/* A colour-breathing halo sitting on the rim itself. Hue shifts between warm gold and cool
+   jade while the glow gently swells, but the stroke never disappears (opacity 0.55 -> 1). */
+.ring-aura {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  transform-origin: 16px 16px;
+  animation: ringBreathe 3.6s ease-in-out infinite;
+}
+
+@keyframes ringBreathe {
+  0%   { stroke: #e7c98f; opacity: 0.55; filter: drop-shadow(0 0 2px rgba(231, 201, 143, 0.45)); transform: scale(0.985); }
+  28%  { stroke: #f3d9a8; opacity: 1;    filter: drop-shadow(0 0 7px rgba(243, 217, 168, 0.85)); transform: scale(1.02); }
+  55%  { stroke: #6fd4c0; opacity: 0.72; filter: drop-shadow(0 0 5px rgba(111, 212, 192, 0.7));  transform: scale(1); }
+  78%  { stroke: #b9e7dc; opacity: 0.95; filter: drop-shadow(0 0 6px rgba(185, 231, 220, 0.8)); transform: scale(1.015); }
+  100% { stroke: #e7c98f; opacity: 0.55; filter: drop-shadow(0 0 2px rgba(231, 201, 143, 0.45)); transform: scale(0.985); }
+}
+
+/* Tiny hand-drawn smile: quiet at rest, brightens in sympathy with the rim. */
+.ring-face {
+  fill: rgba(255, 248, 235, 0.78);
+  stroke: rgba(255, 248, 235, 0.78);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  animation: faceBreathe 3.6s ease-in-out infinite;
+}
+
+.ring-face path { fill: none; }
+
+@keyframes faceBreathe {
+  0%, 100% { opacity: 0.62; }
+  28%      { opacity: 1; fill: #fff8eb; stroke: #fff8eb; }
+  55%      { opacity: 0.78; fill: #d8f2ea; stroke: #d8f2ea; }
+  78%      { opacity: 0.95; fill: #fff8eb; stroke: #fff8eb; }
+}
+
+/* A short bright arc whose dash offset loops once around the 2*pi*11 = 69.1 circumference. */
+.ring-flow {
+  fill: none;
+  stroke: url(#flowGrad);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 22 47.1;
+  opacity: 0.9;
+  filter: drop-shadow(0 0 4px rgba(231, 201, 143, 0.85));
+  transform-origin: 16px 16px;
+  animation: ringFlow 2.4s linear infinite, ringFlowBreathe 3.6s ease-in-out infinite;
+}
+
+@keyframes ringFlow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -69.1; }
+}
+
+@keyframes ringFlowBreathe {
+  0%, 100% { opacity: 0.72; }
+  28%      { opacity: 1; }
+  55%      { opacity: 0.8; }
+  78%      { opacity: 0.95; }
+}
+
+.dock-hit:not(.expanded):hover .peek-ring {
+  filter: brightness(1.35) drop-shadow(0 0 8px rgba(231, 201, 143, 0.4));
+  transform: translateX(-50%) scale(1.08);
+}
+
+.peek-ring.hidden,
+.peek-handle.hidden {
+  opacity: 0;
+  transform: translateX(-50%) scale(0.72);
+  filter: blur(3px);
+  pointer-events: none;
+}
+
+/* Invisible click target around the ring. No box, no glyph: the ring IS the icon. */
+.peek-handle {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  z-index: 3;
+  width: 88px;
+  height: 40px;
+  transform: translateX(-50%);
+  border-radius: 18px;
+  transition: opacity 0.24s var(--ease-out), transform 0.32s var(--ease-spring), filter 0.3s;
+}
+
+/* ---- the icon bar: no background of its own, the cloth is its backdrop ---- */
+.top-dock {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 52px;
+  padding: 0 8px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-50%) translateY(-10px) scale(0.9);
+  filter: blur(4px);
+  pointer-events: none;
+  /* Leaving: quick, no delay so the icons clear the cloth's way immediately. */
+  transition:
+    opacity 0.16s var(--ease-out),
+    transform 0.22s var(--ease-out),
+    filter 0.16s var(--ease-out);
+}
+
+.top-dock.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+  filter: none;
+  pointer-events: auto;
+  /* Entering: wait until the cloth is nearly unfolded, then bloom in softly. */
+  transition:
+    opacity 0.2s var(--ease-out) 0.24s,
+    transform 0.26s cubic-bezier(0.22, 0.9, 0.24, 1) 0.2s,
+    filter 0.2s var(--ease-out) 0.24s;
+}
+
+.dock-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 248, 235, 0.9);
+  transition: background 0.18s, transform 0.18s, box-shadow 0.18s, color 0.18s;
+}
+
+.dock-btn:hover {
+  background: rgba(255, 244, 225, 0.1);
+}
+
+.dock-btn:active {
+  transform: scale(0.92);
+}
+
+.dock-launcher .launcher-art {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #3bc0aa, #157c6b);
+  color: #fff8eb;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26), 0 3px 8px rgba(0, 0, 0, 0.25);
+  transition: transform 0.28s var(--ease-spring), background 0.25s, color 0.25s;
+}
+
+.dock-launcher .launcher-art svg {
+  width: 18px;
+  height: 18px;
+}
+
+.dock-launcher:hover .launcher-art {
+  transform: translateY(-1px) scale(1.05);
+}
+
+.dock-sep {
+  width: 1px;
+  height: 22px;
+  margin: 0 3px;
+  flex: none;
+  background: linear-gradient(180deg, transparent, rgba(255, 244, 225, 0.22), transparent);
+}
+
+.dock-apps {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 44px;
+}
+
+/* --mag comes from the pointer position (macOS Dock magnification). */
+.dock-app {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  transform: translateY(calc((1 - var(--mag, 1)) * 4px)) scale(var(--mag, 1));
+  transform-origin: bottom center;
+  transition: transform 0.16s var(--ease-out), background 0.18s;
+}
+
+.dock-app:hover {
+  background: rgba(255, 244, 225, 0.1);
+}
+
+.dock-app:active {
+  filter: brightness(0.9);
+}
+
+.dock-app .mini-art {
+  width: 30px;
+  height: 30px;
+  display: block;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.32));
+  transition: filter 0.2s var(--ease-out);
+}
+
+.dock-app::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 240, 210, 0.6);
+  transform: translateX(-50%);
+  transition: width 0.2s, border-radius 0.2s, background 0.2s;
+}
+
+.dock-app:hover::after {
+  width: 12px;
+  border-radius: 2px;
+  background: var(--gold);
+}
+
+.dock-app.is-launching .mini-art {
+  animation: dockBounce 0.4s var(--ease-spring);
+}
+
+@keyframes dockBounce {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-6px) scale(1.1); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.dock-settings .gear-svg {
+  width: 23px;
+  height: 23px;
+  color: rgba(255, 244, 225, 0.82);
+  transition: transform 0.45s var(--ease-spring), color 0.18s;
+}
+
+.dock-settings:hover .gear-svg {
+  transform: rotate(38deg);
+  color: #f6e1b8;
+}
+
+/* ---- settings popover ---- */
+.settings-panel {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  z-index: 4;
+  transform: translateX(-50%);
+  width: 304px;
+  padding: 15px 16px 12px;
+  border-radius: 18px;
+  background: rgba(10, 17, 15, 0.9);
+  border: 1px solid rgba(255, 244, 225, 0.18);
+  box-shadow: 0 28px 68px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: var(--paper);
+  animation: panelIn 0.28s var(--ease-spring) both;
+}
+
+@keyframes panelIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(-12px) scale(0.95); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+.sp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.sp-eyebrow {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: var(--gold);
+  opacity: 0.86;
+}
+
+.sp-head h2 {
+  margin: 3px 0 0;
+  font-family: var(--font-title);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.sp-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  font-size: 18px;
+  line-height: 1;
+  color: rgba(255, 248, 235, 0.66);
+}
+
+.sp-close:hover {
+  background: rgba(255, 248, 235, 0.1);
+  color: var(--paper);
+}
+
+.sp-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.sp-row:hover {
+  background: rgba(255, 248, 235, 0.06);
+}
+
+.sp-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sp-label strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(255, 248, 235, 0.94);
+}
+
+.sp-label small {
+  font-size: 10px;
+  color: rgba(255, 244, 225, 0.5);
+}
+
+.switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  flex: none;
+  border-radius: 999px;
+  background: rgba(255, 248, 235, 0.14);
+  border: 1px solid rgba(255, 244, 225, 0.16);
+  transition: background 0.22s, border-color 0.22s;
+}
+
+.switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff8eb;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  transition: transform 0.24s var(--ease-spring), background 0.22s;
+}
+
+.switch.on {
+  background: linear-gradient(135deg, #ecf0d0, #d6a864);
+  border-color: rgba(231, 201, 143, 0.8);
+}
+
+.switch.on i {
+  transform: translateX(16px);
+  background: #2b1c0e;
+}
+
+.sp-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sp-primary,
+.sp-secondary {
+  flex: 1;
+  height: 34px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  transition: transform 0.16s, filter 0.16s;
+}
+
+.sp-primary:hover,
+.sp-secondary:hover {
+  transform: translateY(-1px);
+}
+
+.sp-primary {
+  background: linear-gradient(135deg, rgba(236, 208, 152, 0.96), rgba(214, 168, 100, 0.96));
+  color: #2b1c0e;
+}
+
+.sp-secondary {
+  background: rgba(255, 244, 225, 0.08);
+  border: 1px solid rgba(255, 244, 225, 0.16);
+  color: rgba(255, 248, 235, 0.92);
+}
+
+.sp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 11px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 244, 225, 0.1);
+  font-size: 10px;
+  color: rgba(255, 244, 225, 0.44);
+}
+
+.sp-foot-actions { display: flex; align-items: center; gap: 12px; }
+
+.sp-repair {
+  font-size: 10px;
+  color: rgba(231, 201, 143, 0.8);
+}
+
+.sp-repair:hover { color: #f3d9a8; }
+
+.sp-quit {
+  font-size: 10px;
+  color: rgba(255, 190, 178, 0.8);
+}
+
+.sp-quit:hover {
+  color: #ffb4a8;
+}
+
+.dock-error {
+  position: absolute;
+  top: 56px;
+  left: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(120, 20, 20, 0.9);
+  font-size: 11px;
+}
+
+/* ---- M3 category drawer ----
+   Unfolds from beneath the cloth: the container scales down from the top edge while its
+   category cards stagger in with a rising fade. The nested detail layer slides over a dimmed,
+   blurred grid. No window resize: all of this happens inside the fixed dock window. */
+.app-drawer {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  z-index: 5;
+  width: 760px;
+  min-height: 440px;
+  padding: 16px 18px 14px;
+  border-radius: 22px;
+  background: rgba(10, 17, 15, 0.9);
+  border: 1px solid rgba(255, 244, 225, 0.18);
+  box-shadow: 0 32px 90px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  color: var(--paper);
+  transform-origin: top center;
+  animation: drawerIn 0.34s var(--ease-spring) both;
+}
+
+@keyframes drawerIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(-14px) scaleY(0.9) scaleX(0.97); filter: blur(3px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); filter: none; }
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 4px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.drawer-title { display: flex; align-items: baseline; gap: 10px; }
+
+.drawer-all {
+  font-family: var(--font-title);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #fff8eb;
+}
+
+.drawer-count { font-size: 11px; color: rgba(255, 244, 226, 0.54); letter-spacing: 0.04em; }
+
+.drawer-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 244, 225, 0.12);
+  background: rgba(255, 244, 225, 0.045);
+  font-size: 11.5px;
+  color: rgba(255, 244, 226, 0.64);
+}
+
+.drawer-body {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 12px;
+  padding: 14px 3px 6px;
+  max-height: 486px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  transition: opacity 0.22s, filter 0.22s;
+}
+
+.drawer-body::-webkit-scrollbar, .detail-scroll::-webkit-scrollbar { width: 6px; }
+.drawer-body::-webkit-scrollbar-thumb, .detail-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18); border-radius: 6px;
+}
+
+/* Stagger: each card rises a little later than the previous one. */
+.cat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  padding: 0;
+  color: var(--paper);
+  text-align: center;
+  animation: catRise 0.38s var(--ease-spring) both;
+  animation-delay: calc(90ms + var(--i, 0) * 55ms);
+}
+
+@keyframes catRise {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); }
+  to   { opacity: 1; transform: none; }
+}
+
+.cat-preview {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  place-items: center;
+  gap: 10px;
+  min-height: 116px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(255, 246, 228, 0.055);
+  border: 1px solid rgba(255, 244, 225, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: transform 0.22s var(--ease-out), background 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+
+.cat-mini {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.32));
+}
+
+/* A vacated preview slot: deleting an item leaves a visible gap rather than backfilling. */
+.cat-mini-empty {
+  width: 34px;
+  height: 34px;
+  border: 1px dashed rgba(231, 201, 143, 0.34);
+  border-radius: 9px;
+  background: rgba(255, 246, 228, 0.02);
+  filter: none;
+}
+
+.cat-more {
+  position: absolute;
+  top: 7px;
+  right: 9px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  color: rgba(231, 201, 143, 0.92);
+  background: rgba(231, 201, 143, 0.16);
+}
+
+.cat-mini img, .detail-art img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.cat-card:hover .cat-preview, .cat-card:focus-visible .cat-preview {
+  transform: translateY(-3px);
+  background: rgba(231, 201, 143, 0.1);
+  border-color: rgba(231, 201, 143, 0.46);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.cat-card:active .cat-preview { transform: translateY(-1px) scale(0.985); }
+
+.cat-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: rgba(255, 248, 235, 0.9);
+}
+
+.cat-name em {
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1.4;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(231, 201, 143, 0.13);
+  color: rgba(231, 201, 143, 0.86);
+}
+
+.drawer-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 4px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: rgba(255, 244, 226, 0.42);
+}
+
+/* Nested detail: the grid dims and blurs, the detail layer slides up over it. */
+.app-drawer.is-nested .drawer-body { opacity: 0.24; filter: blur(2px); pointer-events: none; }
+.drawer-body.is-nested { opacity: 0.24; filter: blur(2px); pointer-events: none; }
+
+.drawer-detail {
+  position: absolute;
+  inset: 56px 16px 42px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  padding: 15px 18px 14px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(160deg, rgba(18, 30, 26, 0.98), rgba(8, 14, 13, 0.98));
+  border: 1px solid rgba(231, 201, 143, 0.34);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  animation: detailIn 0.26s var(--ease-spring) both;
+}
+
+@keyframes detailIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 10px 0 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 244, 225, 0.16);
+  background: rgba(255, 244, 225, 0.06);
+  color: rgba(255, 248, 235, 0.78);
+  font-size: 11px;
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+
+.detail-back:hover {
+  background: rgba(231, 201, 143, 0.14);
+  border-color: rgba(231, 201, 143, 0.4);
+  color: #fff8eb;
+}
+
+.detail-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #fff8eb;
+}
+
+.detail-meta { margin-left: auto; font-size: 11px; color: rgba(255, 244, 226, 0.48); white-space: nowrap; }
+.detail-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 2px 4px; }
+.detail-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; }
+
+.detail-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 6px 8px;
+  border-radius: 13px;
+  color: var(--paper);
+  transition: background 0.16s, transform 0.18s;
+  animation: catRise 0.3s var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 24ms);
+}
+
+.detail-item:hover { background: rgba(231, 201, 143, 0.1); transform: translateY(-2px); }
+.detail-item:active { transform: scale(0.96); }
+
+.detail-art {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.36));
+}
+
+.detail-label {
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-align: center;
+  color: rgba(255, 248, 235, 0.9);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+/* Open-state cues on the two triggers. */
+.dock-launcher.is-open .launcher-art {
+  transform: rotate(90deg) scale(1.04);
+  background: linear-gradient(145deg, #f0d6a4, #c99a58);
+  color: #2a1b0d;
+}
+
+.dock-settings.is-open .gear-svg { transform: rotate(90deg); color: #f6e1b8; }
+
+/* ---- M3 drag-to-recategorize feedback ---- */
+.cat-card.is-drop .cat-preview {
+  transform: translateY(-3px) scale(1.03);
+  background: rgba(231, 201, 143, 0.2);
+  border-color: rgba(231, 201, 143, 0.85);
+  box-shadow: 0 0 0 2px rgba(231, 201, 143, 0.35), 0 16px 34px rgba(0, 0, 0, 0.32);
+}
+
+.detail-item[draggable='true'] { cursor: grab; }
+.detail-item[draggable='true']:active { cursor: grabbing; }
+
+.cat-mini[draggable='true'] { cursor: grab; }
+.cat-mini.is-dragging { opacity: 0.4; transform: scale(0.9); }

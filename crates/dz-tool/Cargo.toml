@@ -1,0 +1,10 @@
+[package]
+name = "dz-tool"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Command-line probes and repair commands for DeskZen's Windows integration."
+
+[dependencies]
+dz-shell = { workspace = true }
+serde_json = { workspace = true }
