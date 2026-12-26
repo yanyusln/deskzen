@@ -536,18 +536,18 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     logging::init();
-    // A leftover marker means a previous instance died while the icons were hidden. Keep it
-    // on failure: the watchdog (and the next launch) will try again.
-    if dz_shell::watchdog::marker_owner().is_some() {
-        dz_shell::items::init_com();
-        let out = dz_shell::shell_icons::set_hidden(false);
-        log::info!("startup recovery: hidden={} toggles={}", out.hidden, out.toggles);
-        if !out.hidden {
-            dz_shell::watchdog::clear_marker();
-        }
-    }
     let demo = items::demo_mode();
     if !demo {
+        // A leftover marker means a previous instance died while the icons were hidden. Keep it
+        // on failure: the watchdog (and the next launch) will try again.
+        if dz_shell::watchdog::marker_owner().is_some() {
+            dz_shell::items::init_com();
+            let out = dz_shell::shell_icons::set_hidden(false);
+            log::info!("startup recovery: hidden={} toggles={}", out.hidden, out.toggles);
+            if !out.hidden {
+                dz_shell::watchdog::clear_marker();
+            }
+        }
         if let Err(e) = dz_shell::watchdog::start(std::process::id()) {
             log::warn!("watchdog not started: {e}");
         }
